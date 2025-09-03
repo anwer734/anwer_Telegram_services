@@ -1,0 +1,549 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2>
+        <i class="fas fa-broadcast-tower me-2"></i>
+        البث التلقائي
+    </h2>
+    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createBroadcastModal">
+        <i class="fas fa-plus me-2"></i>
+        إنشاء بث جديد
+    </button>
+</div>
+
+<!-- Statistics Cards -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-3 col-md-6">
+        <div class="card bg-primary text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h4 class="mb-0">{{ active_broadcasts if active_broadcasts else 0 }}</h4>
+                        <p class="mb-0">البث النشط</p>
+                    </div>
+                    <i class="fas fa-play fa-2x opacity-75"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-3 col-md-6">
+        <div class="card bg-success text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h4 class="mb-0">{{ total_sent_today if total_sent_today else 0 }}</h4>
+                        <p class="mb-0">رسائل اليوم</p>
+                    </div>
+                    <i class="fas fa-calendar-day fa-2x opacity-75"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-3 col-md-6">
+        <div class="card bg-info text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h4 class="mb-0">{{ scheduled_broadcasts if scheduled_broadcasts else 0 }}</h4>
+                        <p class="mb-0">البث المجدول</p>
+                    </div>
+                    <i class="fas fa-clock fa-2x opacity-75"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-3 col-md-6">
+        <div class="card bg-warning text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h4 class="mb-0">{{ success_rate if success_rate else '100' }}%</h4>
+                        <p class="mb-0">معدل النجاح</p>
+                    </div>
+                    <i class="fas fa-chart-line fa-2x opacity-75"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Active Broadcasts -->
+<div class="row g-4 mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-list me-2"></i>
+                    رسائل البث النشطة
+                </h5>
+            </div>
+            <div class="card-body">
+                {% if broadcasts %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>العنوان</th>
+                                <th>نوع الجدولة</th>
+                                <th>المجموعات المستهدفة</th>
+                                <th>آخر إرسال</th>
+                                <th>الحالة</th>
+                                <th>الإجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for broadcast in broadcasts %}
+                            <tr>
+                                <td>
+                                    <div class="fw-medium">{{ broadcast.title }}</div>
+                                    <small class="text-muted">{{ broadcast.message_content[:50] }}...</small>
+                                </td>
+                                <td>
+                                    {% if broadcast.schedule_type == 'interval' %}
+                                        <span class="badge bg-primary">كل {{ broadcast.interval_minutes }} دقيقة</span>
+                                    {% elif broadcast.schedule_type == 'specific_time' %}
+                                        <span class="badge bg-info">وقت محدد</span>
+                                    {% elif broadcast.schedule_type == 'daily' %}
+                                        <span class="badge bg-success">يومي</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="badge bg-secondary">{{ broadcast.target_groups|length }} مجموعة</span>
+                                </td>
+                                <td>
+                                    {% if broadcast.last_sent %}
+                                        {{ broadcast.last_sent.strftime('%Y-%m-%d %H:%M') }}
+                                    {% else %}
+                                        <span class="text-muted">لم يتم الإرسال بعد</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if broadcast.is_active %}
+                                        <span class="badge bg-success">نشط</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary">متوقف</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <div class="btn-group btn-group-sm">
+                                        {% if broadcast.is_active %}
+                                            <button class="btn btn-warning" onclick="stopBroadcast({{ broadcast.id }})">
+                                                <i class="fas fa-pause"></i>
+                                            </button>
+                                        {% else %}
+                                            <button class="btn btn-success" onclick="startBroadcast({{ broadcast.id }})">
+                                                <i class="fas fa-play"></i>
+                                            </button>
+                                        {% endif %}
+                                        
+                                        <button class="btn btn-info" onclick="viewBroadcastDetails({{ broadcast.id }})">
+                                            <i class="fas fa-eye"></i>
+                                        </button>
+                                        
+                                        <button class="btn btn-primary" onclick="editBroadcast({{ broadcast.id }})">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        
+                                        <button class="btn btn-danger" onclick="deleteBroadcast({{ broadcast.id }})">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-center py-4">
+                    <i class="fas fa-broadcast-tower fa-3x text-muted mb-3"></i>
+                    <h5 class="text-muted">لا توجد رسائل بث</h5>
+                    <p class="text-muted">ابدأ بإنشاء رسالة بث تلقائي جديدة</p>
+                    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createBroadcastModal">
+                        <i class="fas fa-plus me-2"></i>
+                        إنشاء بث جديد
+                    </button>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Create Broadcast Modal -->
+<div class="modal fade" id="createBroadcastModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="fas fa-plus me-2"></i>
+                    إنشاء بث تلقائي جديد
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" action="/broadcast/create" id="broadcastForm">
+                <div class="modal-body">
+                    <!-- Basic Info -->
+                    <div class="mb-3">
+                        <label for="broadcastTitle" class="form-label">عنوان الحملة</label>
+                        <input 
+                            type="text" 
+                            class="form-control" 
+                            id="broadcastTitle" 
+                            name="title" 
+                            placeholder="مثال: حملة إعلانات المنتج الجديد" 
+                            required
+                        >
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="messageContent" class="form-label">محتوى الرسالة</label>
+                        <textarea 
+                            class="form-control" 
+                            id="messageContent" 
+                            name="message_content" 
+                            rows="4" 
+                            placeholder="اكتب محتوى الرسالة التي سيتم إرسالها..."
+                            required
+                        ></textarea>
+                        <div class="form-text">
+                            <span id="charCount">0</span>/4096 حرف
+                        </div>
+                    </div>
+                    
+                    <!-- Target Groups -->
+                    <div class="mb-3">
+                        <label class="form-label">المجموعات المستهدفة</label>
+                        <div class="border rounded p-3" style="max-height: 200px; overflow-y: auto;">
+                            {% if groups %}
+                                {% for group in groups %}
+                                <div class="form-check">
+                                    <input 
+                                        class="form-check-input" 
+                                        type="checkbox" 
+                                        name="target_groups" 
+                                        value="{{ group.id }}" 
+                                        id="group{{ group.id }}"
+                                    >
+                                    <label class="form-check-label" for="group{{ group.id }}">
+                                        {{ group.name }}
+                                        <small class="text-muted d-block">{{ group.group_url }}</small>
+                                    </label>
+                                </div>
+                                {% endfor %}
+                            {% else %}
+                                <div class="text-center text-muted py-3">
+                                    <i class="fas fa-exclamation-triangle mb-2"></i>
+                                    <p class="mb-2">لا توجد مجموعات متاحة</p>
+                                    <a href="/groups" class="btn btn-sm btn-outline-primary">
+                                        إضافة مجموعات أولاً
+                                    </a>
+                                </div>
+                            {% endif %}
+                        </div>
+                        <div class="form-text">
+                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="selectAllGroups()">
+                                تحديد الكل
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary ms-2" onclick="deselectAllGroups()">
+                                إلغاء التحديد
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- Schedule Type -->
+                    <div class="mb-3">
+                        <label class="form-label">نوع الجدولة</label>
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <div class="form-check">
+                                    <input 
+                                        class="form-check-input" 
+                                        type="radio" 
+                                        name="schedule_type" 
+                                        value="interval" 
+                                        id="scheduleInterval"
+                                        checked
+                                    >
+                                    <label class="form-check-label" for="scheduleInterval">
+                                        <i class="fas fa-clock me-1"></i>
+                                        كل فترة زمنية
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-check">
+                                    <input 
+                                        class="form-check-input" 
+                                        type="radio" 
+                                        name="schedule_type" 
+                                        value="specific_time" 
+                                        id="scheduleSpecific"
+                                    >
+                                    <label class="form-check-label" for="scheduleSpecific">
+                                        <i class="fas fa-calendar me-1"></i>
+                                        وقت محدد
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-check">
+                                    <input 
+                                        class="form-check-input" 
+                                        type="radio" 
+                                        name="schedule_type" 
+                                        value="daily" 
+                                        id="scheduleDaily"
+                                    >
+                                    <label class="form-check-label" for="scheduleDaily">
+                                        <i class="fas fa-calendar-day me-1"></i>
+                                        يومياً
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Schedule Options -->
+                    <div id="intervalOptions" class="mb-3">
+                        <label for="intervalMinutes" class="form-label">الفاصل الزمني (بالدقائق)</label>
+                        <select class="form-select" id="intervalMinutes" name="interval_minutes">
+                            <option value="5">كل 5 دقائق</option>
+                            <option value="15">كل 15 دقيقة</option>
+                            <option value="30" selected>كل 30 دقيقة</option>
+                            <option value="60">كل ساعة</option>
+                            <option value="120">كل ساعتين</option>
+                            <option value="360">كل 6 ساعات</option>
+                            <option value="720">كل 12 ساعة</option>
+                            <option value="1440">كل 24 ساعة</option>
+                        </select>
+                    </div>
+                    
+                    <div id="specificTimeOptions" class="mb-3" style="display: none;">
+                        <label for="specificDateTime" class="form-label">التاريخ والوقت</label>
+                        <input 
+                            type="datetime-local" 
+                            class="form-control" 
+                            id="specificDateTime" 
+                            name="specific_time"
+                        >
+                    </div>
+                    
+                    <div id="dailyOptions" class="mb-3" style="display: none;">
+                        <label for="dailyTime" class="form-label">الوقت اليومي</label>
+                        <input 
+                            type="time" 
+                            class="form-control" 
+                            id="dailyTime" 
+                            name="daily_time"
+                        >
+                    </div>
+                    
+                    <!-- Preview -->
+                    <div class="alert alert-info">
+                        <h6><i class="fas fa-eye me-2"></i>معاينة:</h6>
+                        <div id="previewContent">
+                            سيتم إرسال الرسالة إلى <span id="previewGroupCount">0</span> مجموعة 
+                            <span id="previewSchedule">كل 30 دقيقة</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save me-2"></i>
+                        إنشاء البث
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+// تحديث عداد الأحرف
+document.getElementById('messageContent').addEventListener('input', function() {
+    const count = this.value.length;
+    document.getElementById('charCount').textContent = count;
+    
+    if (count > 4096) {
+        this.value = this.value.substring(0, 4096);
+        document.getElementById('charCount').textContent = '4096';
+    }
+});
+
+// تغيير خيارات الجدولة
+document.querySelectorAll('input[name="schedule_type"]').forEach(radio => {
+    radio.addEventListener('change', function() {
+        const scheduleType = this.value;
+        
+        // إخفاء جميع الخيارات
+        document.getElementById('intervalOptions').style.display = 'none';
+        document.getElementById('specificTimeOptions').style.display = 'none';
+        document.getElementById('dailyOptions').style.display = 'none';
+        
+        // إظهار الخيار المناسب
+        if (scheduleType === 'interval') {
+            document.getElementById('intervalOptions').style.display = 'block';
+        } else if (scheduleType === 'specific_time') {
+            document.getElementById('specificTimeOptions').style.display = 'block';
+        } else if (scheduleType === 'daily') {
+            document.getElementById('dailyOptions').style.display = 'block';
+        }
+        
+        updatePreview();
+    });
+});
+
+// تحديث المعاينة
+function updatePreview() {
+    const selectedGroups = document.querySelectorAll('input[name="target_groups"]:checked').length;
+    const scheduleType = document.querySelector('input[name="schedule_type"]:checked').value;
+    
+    document.getElementById('previewGroupCount').textContent = selectedGroups;
+    
+    let scheduleText = '';
+    if (scheduleType === 'interval') {
+        const minutes = document.getElementById('intervalMinutes').value;
+        scheduleText = `كل ${minutes} دقيقة`;
+    } else if (scheduleType === 'specific_time') {
+        scheduleText = 'في الوقت المحدد';
+    } else if (scheduleType === 'daily') {
+        scheduleText = 'يومياً';
+    }
+    
+    document.getElementById('previewSchedule').textContent = scheduleText;
+}
+
+// استمع لتغييرات المجموعات المحددة
+document.querySelectorAll('input[name="target_groups"]').forEach(checkbox => {
+    checkbox.addEventListener('change', updatePreview);
+});
+
+// استمع لتغييرات الفاصل الزمني
+document.getElementById('intervalMinutes').addEventListener('change', updatePreview);
+
+function selectAllGroups() {
+    document.querySelectorAll('input[name="target_groups"]').forEach(cb => {
+        cb.checked = true;
+    });
+    updatePreview();
+}
+
+function deselectAllGroups() {
+    document.querySelectorAll('input[name="target_groups"]').forEach(cb => {
+        cb.checked = false;
+    });
+    updatePreview();
+}
+
+function stopBroadcast(broadcastId) {
+    if (!confirm('هل تريد إيقاف هذا البث؟')) return;
+    
+    fetch(`/broadcast/${broadcastId}/stop`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showAlert('تم إيقاف البث بنجاح', 'success');
+            setTimeout(() => location.reload(), 1500);
+        } else {
+            showAlert(data.message || 'فشل في إيقاف البث', 'danger');
+        }
+    })
+    .catch(error => {
+        console.error('خطأ:', error);
+        showAlert('حدث خطأ في الاتصال', 'danger');
+    });
+}
+
+function startBroadcast(broadcastId) {
+    if (!confirm('هل تريد تشغيل هذا البث؟')) return;
+    
+    fetch(`/broadcast/${broadcastId}/start`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showAlert('تم تشغيل البث بنجاح', 'success');
+            setTimeout(() => location.reload(), 1500);
+        } else {
+            showAlert(data.message || 'فشل في تشغيل البث', 'danger');
+        }
+    })
+    .catch(error => {
+        console.error('خطأ:', error);
+        showAlert('حدث خطأ في الاتصال', 'danger');
+    });
+}
+
+function viewBroadcastDetails(broadcastId) {
+    // تنفيذ عرض تفاصيل البث
+    showAlert('ميزة عرض التفاصيل قيد التطوير', 'info');
+}
+
+function editBroadcast(broadcastId) {
+    // تنفيذ تعديل البث
+    showAlert('ميزة التعديل قيد التطوير', 'info');
+}
+
+function deleteBroadcast(broadcastId) {
+    if (!confirm('هل أنت متأكد من حذف هذا البث؟ هذا الإجراء لا يمكن التراجع عنه.')) return;
+    
+    fetch(`/broadcast/${broadcastId}/delete`, {
+        method: 'DELETE',
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showAlert('تم حذف البث بنجاح', 'success');
+            setTimeout(() => location.reload(), 1500);
+        } else {
+            showAlert(data.message || 'فشل في حذف البث', 'danger');
+        }
+    })
+    .catch(error => {
+        console.error('خطأ:', error);
+        showAlert('حدث خطأ في الاتصال', 'danger');
+    });
+}
+
+function showAlert(message, type) {
+    const alertDiv = document.createElement('div');
+    alertDiv.className = `alert alert-${type} alert-dismissible fade show`;
+    alertDiv.innerHTML = `
+        ${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    `;
+    
+    const container = document.querySelector('main .container');
+    container.insertBefore(alertDiv, container.firstChild);
+    
+    setTimeout(() => {
+        alertDiv.remove();
+    }, 5000);
+}
+
+// تحديث المعاينة عند تحميل الصفحة
+document.addEventListener('DOMContentLoaded', function() {
+    updatePreview();
+});
+</script>
+{% endblock %}

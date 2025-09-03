@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <!-- Hero Section -->
+        <div class="text-center mb-5">
+            <div class="mb-4">
+                <i class="fab fa-telegram-plane text-primary" style="font-size: 4rem;"></i>
+            </div>
+            <h1 class="display-4 fw-bold text-primary mb-3">
+                مدير بوتات تيليجرام
+            </h1>
+            <p class="lead text-muted mb-4">
+                تطبيق ويب متكامل لإدارة ومراقبة حسابات وبوتات Telegram بسهولة وأمان
+            </p>
+            <a href="/login" class="btn btn-primary btn-lg px-4">
+                <i class="fas fa-sign-in-alt me-2"></i>
+                ابدأ الآن
+            </a>
+        </div>
+
+        <!-- Features -->
+        <div class="row g-4 mb-5">
+            <div class="col-md-6">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-body text-center p-4">
+                        <div class="text-primary mb-3">
+                            <i class="fas fa-users fa-2x"></i>
+                        </div>
+                        <h5 class="card-title">إدارة الحسابات</h5>
+                        <p class="card-text text-muted">
+                            إدارة متعددة للحسابات مع مراقبة الحالة والأنشطة
+                        </p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-body text-center p-4">
+                        <div class="text-primary mb-3">
+                            <i class="fas fa-chart-line fa-2x"></i>
+                        </div>
+                        <h5 class="card-title">مراقبة الأداء</h5>
+                        <p class="card-text text-muted">
+                            إحصائيات مفصلة وتتبع الأنشطة في الوقت الفعلي
+                        </p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-body text-center p-4">
+                        <div class="text-primary mb-3">
+                            <i class="fas fa-shield-alt fa-2x"></i>
+                        </div>
+                        <h5 class="card-title">الأمان والحماية</h5>
+                        <p class="card-text text-muted">
+                            حماية البيانات والجلسات مع نظام تشفير متقدم
+                        </p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-body text-center p-4">
+                        <div class="text-primary mb-3">
+                            <i class="fas fa-cogs fa-2x"></i>
+                        </div>
+                        <h5 class="card-title">سهولة الاستخدام</h5>
+                        <p class="card-text text-muted">
+                            واجهة بسيطة وسهلة للمبتدئين والمحترفين
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- How it works -->
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0">
+                    <i class="fas fa-question-circle me-2"></i>
+                    كيف يعمل التطبيق؟
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="row g-4">
+                    <div class="col-md-4 text-center">
+                        <div class="text-primary mb-3">
+                            <i class="fas fa-user-plus fa-2x"></i>
+                        </div>
+                        <h6>1. تسجيل الدخول</h6>
+                        <p class="small text-muted">
+                            أدخل رقم هاتفك و API credentials من Telegram
+                        </p>
+                    </div>
+                    
+                    <div class="col-md-4 text-center">
+                        <div class="text-primary mb-3">
+                            <i class="fas fa-link fa-2x"></i>
+                        </div>
+                        <h6>2. ربط الحسابات</h6>
+                        <p class="small text-muted">
+                            اربط حساباتك وبوتاتك على Telegram
+                        </p>
+                    </div>
+                    
+                    <div class="col-md-4 text-center">
+                        <div class="text-primary mb-3">
+                            <i class="fas fa-tasks fa-2x"></i>
+                        </div>
+                        <h6>3. الإدارة والمراقبة</h6>
+                        <p class="small text-muted">
+                            راقب وأدر حساباتك من لوحة تحكم واحدة
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

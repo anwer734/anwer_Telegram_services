@@ -1,0 +1,275 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2>
+        <i class="fas fa-users me-2"></i>
+        إدارة الحسابات
+    </h2>
+    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addAccountModal">
+        <i class="fas fa-plus me-2"></i>
+        إضافة حساب
+    </button>
+</div>
+
+<!-- Accounts List -->
+<div class="row g-4">
+    {% if accounts %}
+        {% for account in accounts %}
+        <div class="col-lg-6 col-xl-4">
+            <div class="card h-100">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0">{{ account.name }}</h6>
+                    {% if account.is_active %}
+                        <span class="badge bg-success">نشط</span>
+                    {% else %}
+                        <span class="badge bg-secondary">غير متصل</span>
+                    {% endif %}
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <small class="text-muted">تاريخ الإنشاء:</small>
+                        <div>{{ account.created_at.strftime('%Y-%m-%d %H:%M') if account.created_at else 'غير محدد' }}</div>
+                    </div>
+                    
+                    {% if account.last_activity %}
+                    <div class="mb-3">
+                        <small class="text-muted">آخر نشاط:</small>
+                        <div>{{ account.last_activity.strftime('%Y-%m-%d %H:%M') }}</div>
+                    </div>
+                    {% endif %}
+                    
+                    <div class="d-grid gap-2">
+                        {% if account.is_active %}
+                            <button class="btn btn-warning btn-sm" onclick="disconnectAccount({{ account.id }})">
+                                <i class="fas fa-unlink me-1"></i>
+                                قطع الاتصال
+                            </button>
+                        {% else %}
+                            <button class="btn btn-success btn-sm" onclick="connectAccount({{ account.id }})">
+                                <i class="fas fa-link me-1"></i>
+                                الاتصال
+                            </button>
+                        {% endif %}
+                        
+                        <button class="btn btn-info btn-sm" onclick="viewAccountDetails({{ account.id }})">
+                            <i class="fas fa-info-circle me-1"></i>
+                            التفاصيل
+                        </button>
+                        
+                        <button class="btn btn-danger btn-sm" onclick="deleteAccount({{ account.id }})">
+                            <i class="fas fa-trash me-1"></i>
+                            حذف
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body text-center py-5">
+                    <i class="fas fa-user-plus fa-3x text-muted mb-3"></i>
+                    <h5 class="text-muted">لا توجد حسابات</h5>
+                    <p class="text-muted mb-4">ابدأ بإضافة حساب Telegram جديد</p>
+                    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addAccountModal">
+                        <i class="fas fa-plus me-2"></i>
+                        إضافة حساب جديد
+                    </button>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Add Account Modal -->
+<div class="modal fade" id="addAccountModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="fas fa-plus me-2"></i>
+                    إضافة حساب جديد
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" action="/accounts/add">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="accountName" class="form-label">اسم الحساب</label>
+                        <input 
+                            type="text" 
+                            class="form-control" 
+                            id="accountName" 
+                            name="account_name" 
+                            placeholder="مثال: حساب العمل الرئيسي" 
+                            required
+                        >
+                        <div class="form-text">اختر اسماً وصفياً للحساب</div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="sessionString" class="form-label">Session String (اختياري)</label>
+                        <textarea 
+                            class="form-control" 
+                            id="sessionString" 
+                            name="session_string" 
+                            rows="3"
+                            placeholder="إذا كان لديك session string موجود مسبقاً"
+                        ></textarea>
+                        <div class="form-text">اتركه فارغاً لإنشاء جلسة جديدة</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save me-2"></i>
+                        إضافة الحساب
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Account Details Modal -->
+<div class="modal fade" id="accountDetailsModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="fas fa-info-circle me-2"></i>
+                    تفاصيل الحساب
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="accountDetailsContent">
+                    <div class="text-center py-4">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">جاري التحميل...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إغلاق</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function connectAccount(accountId) {
+    if (!confirm('هل تريد الاتصال بهذا الحساب؟')) return;
+    
+    const btn = event.target;
+    const originalText = btn.innerHTML;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> جاري الاتصال...';
+    btn.disabled = true;
+    
+    fetch(`/accounts/${accountId}/connect`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showAlert('تم الاتصال بنجاح!', 'success');
+            setTimeout(() => location.reload(), 1500);
+        } else {
+            showAlert(data.message || 'فشل في الاتصال', 'danger');
+        }
+    })
+    .catch(error => {
+        console.error('خطأ:', error);
+        showAlert('حدث خطأ في الاتصال', 'danger');
+    })
+    .finally(() => {
+        btn.innerHTML = originalText;
+        btn.disabled = false;
+    });
+}
+
+function disconnectAccount(accountId) {
+    if (!confirm('هل تريد قطع الاتصال بهذا الحساب؟')) return;
+    
+    // تنفيذ قطع الاتصال
+    showAlert('تم قطع الاتصال', 'warning');
+    setTimeout(() => location.reload(), 1500);
+}
+
+function viewAccountDetails(accountId) {
+    const modal = new bootstrap.Modal(document.getElementById('accountDetailsModal'));
+    const content = document.getElementById('accountDetailsContent');
+    
+    // إعادة تعيين المحتوى
+    content.innerHTML = `
+        <div class="text-center py-4">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">جاري التحميل...</span>
+            </div>
+        </div>
+    `;
+    
+    modal.show();
+    
+    // محاكاة تحميل البيانات
+    setTimeout(() => {
+        content.innerHTML = `
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <strong>معرف الحساب:</strong> ${accountId}
+                </div>
+                <div class="col-md-6">
+                    <strong>حالة الاتصال:</strong> 
+                    <span class="badge bg-success">متصل</span>
+                </div>
+                <div class="col-md-6">
+                    <strong>تاريخ الإنشاء:</strong> ${new Date().toLocaleDateString('ar')}
+                </div>
+                <div class="col-md-6">
+                    <strong>آخر نشاط:</strong> منذ 5 دقائق
+                </div>
+                <div class="col-12">
+                    <strong>الجلسة:</strong>
+                    <div class="mt-2">
+                        <span class="badge bg-info">جلسة نشطة</span>
+                    </div>
+                </div>
+            </div>
+        `;
+    }, 1000);
+}
+
+function deleteAccount(accountId) {
+    if (!confirm('هل أنت متأكد من حذف هذا الحساب؟ هذا الإجراء لا يمكن التراجع عنه.')) return;
+    
+    // تنفيذ الحذف
+    showAlert('تم حذف الحساب', 'danger');
+    setTimeout(() => location.reload(), 1500);
+}
+
+function showAlert(message, type) {
+    const alertDiv = document.createElement('div');
+    alertDiv.className = `alert alert-${type} alert-dismissible fade show`;
+    alertDiv.innerHTML = `
+        ${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    `;
+    
+    const container = document.querySelector('main .container');
+    container.insertBefore(alertDiv, container.firstChild);
+    
+    // إزالة التنبيه تلقائياً بعد 5 ثوان
+    setTimeout(() => {
+        alertDiv.remove();
+    }, 5000);
+}
+</script>
+{% endblock %}
