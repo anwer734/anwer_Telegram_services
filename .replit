@@ -2,7 +2,7 @@ modules = ["python-3.11"]
 
 [nix]
 channel = "stable-25_05"
-packages = ["libxcrypt", "openssl", "postgresql"]
+packages = ["iana-etc", "libxcrypt", "openssl", "postgresql"]
 
 [deployment]
 deploymentTarget = "autoscale"
@@ -24,9 +24,12 @@ args = "Start application"
 name = "Start application"
 author = "agent"
 
+[workflows.workflow.metadata]
+outputType = "webview"
+
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "gunicorn --bind 0.0.0.0:5000 --reuse-port --reload main:app"
+args = "/home/runner/workspace/.venv/bin/gunicorn --bind 0.0.0.0:5000 --reuse-port --reload --workers 1 --threads 4 main:app"
 waitForPort = 5000
 
 [[ports]]
