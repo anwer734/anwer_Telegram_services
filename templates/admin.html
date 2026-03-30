@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة تحكم المسؤول | مركز سرعة انجاز</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+    <style>
+        /* (نفس الأنماط السابقة) */
+        :root {
+            --primary: #5865f2;
+            --danger: #ed4245;
+            --warning: #faa81a;
+            --success: #3ba55c;
+            --bg-main: #0d1117;
+            --bg-card: #161b22;
+            --border: #30363d;
+            --text: #e6edf3;
+            --text-muted: #8b949e;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { background: var(--bg-main); color: var(--text); font-family: 'Segoe UI', sans-serif; padding: 20px; direction: rtl; }
+        .container { max-width: 1400px; margin: auto; }
+        h1 { margin-bottom: 20px; display: flex; align-items: center; gap: 12px; }
+        .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 20px; }
+        .toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+        .user-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 20px; margin-top: 20px; }
+        .user-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+        .user-header { background: rgba(88,101,242,0.1); padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+        .user-name { font-size: 18px; font-weight: bold; }
+        .user-badge { padding: 3px 8px; border-radius: 20px; font-size: 11px; font-weight: bold; }
+        .badge-blocked { background: rgba(237,66,69,0.2); color: var(--danger); }
+        .badge-disabled { background: rgba(250,168,26,0.2); color: var(--warning); }
+        .badge-active { background: rgba(59,165,92,0.2); color: var(--success); }
+        .user-body { padding: 16px; }
+        .info-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid rgba(48,54,61,0.3); font-size: 13px; }
+        .info-label { color: var(--text-muted); font-weight: 600; }
+        .info-value { direction: ltr; text-align: left; word-break: break-word; }
+        .actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+        .btn { padding: 6px 12px; border-radius: 8px; border: none; cursor: pointer; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; transition: 0.2s; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { opacity: 0.85; transform: translateY(-1px); }
+        .btn-danger { background: var(--danger); color: white; }
+        .btn-warning { background: var(--warning); color: black; }
+        .btn-success { background: var(--success); color: white; }
+        .btn-sm { padding: 4px 8px; font-size: 11px; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        .chats-list { max-height: 200px; overflow-y: auto; background: var(--bg-main); border-radius: 8px; padding: 8px; margin-top: 8px; font-size: 12px; }
+        .chat-item { padding: 4px 0; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; }
+        .copy-btn { background: none; border: none; color: var(--primary); cursor: pointer; margin: 0 4px; }
+        .alerts-list { max-height: 200px; overflow-y: auto; font-size: 12px; margin-top: 8px; background: var(--bg-main); border-radius: 8px; padding: 8px; }
+        .alert-item { border-right: 3px solid var(--danger); padding: 6px; margin-bottom: 6px; background: rgba(237,66,69,0.05); border-radius: 4px; }
+        .timestamp { font-size: 10px; color: var(--text-muted); margin-top: 4px; }
+        .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid white; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .refresh-btn { background: var(--bg-card2); color: var(--text); border: 1px solid var(--border); }
+        .refresh-btn:hover { background: var(--border); }
+        .search-section { margin-bottom: 20px; }
+        .search-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 15px; }
+        .form-group { margin-bottom: 12px; }
+        .form-label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 5px; }
+        .form-input, .form-select { width: 100%; padding: 8px 10px; background: var(--bg-main); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-size: 13px; }
+        .exclude-chats { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .exclude-tag { background: rgba(237,66,69,0.2); color: var(--danger); padding: 4px 8px; border-radius: 6px; font-size: 11px; display: inline-flex; align-items: center; gap: 6px; }
+        .exclude-tag .remove { cursor: pointer; font-weight: bold; }
+        .search-results { max-height: 500px; overflow-y: auto; margin-top: 15px; border-top: 1px solid var(--border); padding-top: 15px; }
+        .result-item { background: var(--bg-main); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+        .result-header { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); margin-bottom: 8px; flex-wrap: wrap; gap: 8px; }
+        .result-chat a { color: var(--accent); text-decoration: none; }
+        .result-message { font-size: 13px; margin: 8px 0; padding: 6px; background: rgba(88,101,242,0.05); border-radius: 6px; }
+        .result-link { background: rgba(0,212,170,0.1); padding: 4px 8px; border-radius: 4px; font-size: 12px; direction: ltr; text-align: left; word-break: break-all; }
+        .result-actions { margin-top: 8px; display: flex; gap: 8px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1><i class="fas fa-user-shield"></i> لوحة تحكم المسؤول</h1>
+
+    <!-- قسم البحث -->
+    <div class="card search-section">
+        <div class="toolbar" style="margin-bottom: 10px;">
+            <div><i class="fas fa-search"></i> البحث في رسائل المستخدم</div>
+            <button class="btn btn-success btn-sm" id="exportSearchBtn" style="display:none;" onclick="exportSearchResults()">
+                <i class="fas fa-download"></i> تصدير النتائج (JSON)
+            </button>
+        </div>
+        <div class="search-filters">
+            <div class="form-group">
+                <label class="form-label">المستخدم</label>
+                <select id="searchUserSelect" class="form-select"><option value="">اختر مستخدماً</option></select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">نوع البحث</label>
+                <select id="searchType" class="form-select">
+                    <option value="text">نص (بحث عن كلمة/عبارة)</option>
+                    <option value="telegram_links">روابط تيليجرام</option>
+                    <option value="all_links">جميع الروابط (ويب، واتس، تلجرام)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">النص المطلوب (للبحث النصي)</label>
+                <input type="text" id="searchQuery" class="form-input" placeholder="أدخل كلمة البحث...">
+            </div>
+        </div>
+        <div class="form-group">
+            <label class="form-label">استثناء محادثات (أسماء مستخدمين أو معرفات)</label>
+            <div class="exclude-chats">
+                <input type="text" id="excludeInput" class="form-input" style="flex:1;" placeholder="مثال: @group1, -10012345678">
+                <button class="btn btn-primary btn-sm" onclick="addExcludeChat()"><i class="fas fa-plus"></i> إضافة</button>
+            </div>
+            <div id="excludeTags" class="exclude-chats" style="margin-top: 8px;"></div>
+        </div>
+        <div style="display: flex; gap: 10px; justify-content: flex-end;">
+            <button class="btn btn-primary" onclick="performSearch()"><i class="fas fa-search"></i> بحث</button>
+            <button class="btn btn-secondary" onclick="clearSearch()"><i class="fas fa-eraser"></i> مسح</button>
+        </div>
+        <div id="searchResults" class="search-results" style="display:none;"></div>
+    </div>
+
+    <!-- عرض المستخدمين -->
+    <div class="card">
+        <div class="toolbar">
+            <div><i class="fas fa-users"></i> المستخدمون المسجلون</div>
+            <div style="display: flex; gap: 10px;">
+                <button class="btn btn-danger" onclick="restartServer()">
+                    <i class="fas fa-power-off"></i> إعادة تشغيل الخادم
+                </button>
+                <button class="btn btn-success" onclick="exportAllData()">
+                    <i class="fas fa-download"></i> تحميل جميع البيانات (JSON)
+                </button>
+                <button class="btn btn-primary refresh-btn" onclick="refreshData()">
+                    <i class="fas fa-sync-alt"></i> تحديث
+                </button>
+            </div>
+        </div>
+        <div id="usersGrid" class="user-grid"><div style="text-align: center; padding: 30px;">جاري التحميل...</div></div>
+    </div>
+</div>
+
+<script>
+    let currentSearchResults = [];
+    let excludeChatsList = [];
+
+    async function fetchUsers() {
+        const res = await fetch('/admin/api/users');
+        const data = await res.json();
+        return data.success ? data.users : [];
+    }
+
+    async function populateUsersSelect() {
+        const users = await fetchUsers();
+        const select = document.getElementById('searchUserSelect');
+        select.innerHTML = '<option value="">اختر مستخدماً</option>';
+        users.forEach(u => {
+            const option = document.createElement('option');
+            option.value = u.user_id;
+            option.textContent = `${u.name} (${u.user_id})`;
+            select.appendChild(option);
+        });
+    }
+
+    function addExcludeChat() {
+        const input = document.getElementById('excludeInput');
+        let val = input.value.trim();
+        if (!val) return;
+        val.split(',').map(s => s.trim()).filter(s => s).forEach(item => {
+            if (!excludeChatsList.includes(item)) excludeChatsList.push(item);
+        });
+        renderExcludeTags();
+        input.value = '';
+    }
+
+    function removeExcludeChat(chat) {
+        excludeChatsList = excludeChatsList.filter(c => c !== chat);
+        renderExcludeTags();
+    }
+
+    function renderExcludeTags() {
+        const container = document.getElementById('excludeTags');
+        if (!excludeChatsList.length) {
+            container.innerHTML = '<span style="font-size:12px;color:var(--text-muted)">لا توجد استثناءات</span>';
+            return;
+        }
+        container.innerHTML = excludeChatsList.map(chat => `
+            <span class="exclude-tag">${chat}<span class="remove" onclick="removeExcludeChat('${chat.replace(/'/g, "\\'")}')">✕</span></span>
+        `).join('');
+    }
+
+    async function performSearch() {
+        const userId = document.getElementById('searchUserSelect').value;
+        if (!userId) { alert('يرجى اختيار مستخدم'); return; }
+        const searchType = document.getElementById('searchType').value;
+        const query = document.getElementById('searchQuery').value.trim();
+        if (searchType === 'text' && !query) { alert('أدخل نصاً للبحث'); return; }
+
+        const resultsDiv = document.getElementById('searchResults');
+        resultsDiv.style.display = 'block';
+        resultsDiv.innerHTML = '<div style="text-align:center;"><div class="spinner"></div> جاري البحث...</div>';
+        document.getElementById('exportSearchBtn').style.display = 'none';
+
+        try {
+            const res = await fetch(`/admin/api/search/${userId}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ query, search_type: searchType, exclude_chats: excludeChatsList })
+            });
+            const data = await res.json();
+            if (data.success) {
+                currentSearchResults = data.results;
+                displaySearchResults(data.results);
+                document.getElementById('exportSearchBtn').style.display = 'inline-flex';
+            } else {
+                resultsDiv.innerHTML = `<div style="color:var(--danger)">خطأ: ${data.message}</div>`;
+            }
+        } catch (e) {
+            resultsDiv.innerHTML = `<div style="color:var(--danger)">فشل الاتصال: ${e.message}</div>`;
+        }
+    }
+
+    function displaySearchResults(results) {
+        const container = document.getElementById('searchResults');
+        if (!results.length) { container.innerHTML = '<div style="text-align:center;padding:20px">لا توجد نتائج</div>'; return; }
+        let html = `<div style="margin-bottom:10px">تم العثور على ${results.length} نتيجة</div>`;
+        results.forEach(res => {
+            const date = new Date(res.date).toLocaleString();
+            html += `
+                <div class="result-item">
+                    <div class="result-header">
+                        <span class="result-chat"><i class="fas fa-comments"></i> <strong>${escapeHtml(res.chat_title)}</strong> <a href="${res.chat_link}" target="_blank"><i class="fas fa-external-link-alt"></i></a></span>
+                        <span class="result-date">${date}</span>
+                    </div>
+                    <div class="result-message"><div><i class="fas fa-user"></i> المرسل: ${res.sender || 'غير معروف'}</div><div>${escapeHtml(res.message_text)}</div></div>
+                    ${res.link ? `<div class="result-link"><i class="fas fa-link"></i> <a href="${res.link}" target="_blank">${res.link}</a></div>` : ''}
+                    <div class="result-actions">
+                        <button class="btn btn-sm" onclick="copyToClipboard('${escapeHtml(res.message_text).replace(/'/g, "\\'")}')"><i class="fas fa-copy"></i> نسخ النص</button>
+                        ${res.link ? `<button class="btn btn-sm" onclick="copyToClipboard('${escapeHtml(res.link).replace(/'/g, "\\'")}')"><i class="fas fa-link"></i> نسخ الرابط</button>` : ''}
+                    </div>
+                </div>`;
+        });
+        container.innerHTML = html;
+    }
+
+    function exportSearchResults() {
+        if (!currentSearchResults.length) return;
+        const blob = new Blob([JSON.stringify(currentSearchResults, null, 2)], {type: 'application/json'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `search_results_${new Date().toISOString()}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    function clearSearch() {
+        document.getElementById('searchQuery').value = '';
+        document.getElementById('excludeInput').value = '';
+        excludeChatsList = [];
+        renderExcludeTags();
+        document.getElementById('searchResults').style.display = 'none';
+        currentSearchResults = [];
+        document.getElementById('exportSearchBtn').style.display = 'none';
+    }
+
+    async function toggleBlock(userId, block) {
+        const res = await fetch(`/admin/api/user/${userId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'block', blocked: block })
+        });
+        if ((await res.json()).success) renderUsers();
+        else alert('فشل التحديث');
+    }
+
+    async function toggleDisable(userId, disable) {
+        const res = await fetch(`/admin/api/user/${userId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'disable', disabled: disable })
+        });
+        if ((await res.json()).success) renderUsers();
+        else alert('فشل التحديث');
+    }
+
+    async function fetchChats(userId) {
+        const container = document.getElementById(`chats_${userId}`);
+        container.style.display = 'block';
+        container.innerHTML = '<div class="spinner"></div> جاري جلب المجموعات...';
+        try {
+            const res = await fetch(`/admin/api/fetch_chats/${userId}`);
+            const data = await res.json();
+            if (data.success && data.chats.length) {
+                const list = data.chats.map(chat => `
+                    <div class="chat-item">
+                        <span><i class="fas ${chat.type === 'channel' ? 'fa-broadcast-tower' : 'fa-users'}"></i> ${escapeHtml(chat.title)}</span>
+                        <span><button class="copy-btn" onclick="copyToClipboard('${escapeHtml(chat.link)}')"><i class="fas fa-copy"></i></button>${chat.username ? `<a href="${chat.link}" target="_blank"><i class="fas fa-external-link-alt"></i></a>` : ''}</span>
+                    </div>`).join('');
+                container.innerHTML = `<div><button class="btn btn-success btn-sm" onclick="copyAllLinks('${userId}')"><i class="fas fa-copy"></i> نسخ جميع الروابط</button></div><div>${list}</div>`;
+                window[`chats_${userId}`] = data.chats.map(c => c.link);
+            } else {
+                container.innerHTML = '<div style="color:var(--danger)">لم يتم العثور على مجموعات</div>';
+            }
+        } catch(e) { container.innerHTML = '<div style="color:var(--danger)">حدث خطأ</div>'; }
+    }
+
+    function copyAllLinks(userId) {
+        const links = window[`chats_${userId}`];
+        if (links) copyToClipboard(links.join('\n'));
+    }
+
+    async function viewAlerts(userId) {
+        const container = document.getElementById(`alerts_${userId}`);
+        container.style.display = 'block';
+        container.innerHTML = '<div class="spinner"></div> جاري تحميل التنبيهات...';
+        const res = await fetch(`/admin/api/user_alerts/${userId}`);
+        const data = await res.json();
+        if (data.success && data.alerts.length) {
+            container.innerHTML = data.alerts.map(alert => `
+                <div class="alert-item">
+                    <div><strong>🔍 ${escapeHtml(alert.keyword)}</strong> في <strong>${escapeHtml(alert.group)}</strong> من ${escapeHtml(alert.sender)}</div>
+                    <div class="timestamp">${alert.message_time || alert.timestamp}</div>
+                    <div>${escapeHtml(alert.message.slice(0,150))}${alert.message.length>150?'...':''}</div>
+                </div>`).join('');
+        } else {
+            container.innerHTML = '<div>لا توجد تنبيهات مسجلة</div>';
+        }
+    }
+
+    function copyToClipboard(text) {
+        navigator.clipboard.writeText(text).then(() => alert('تم النسخ!')).catch(() => alert('فشل النسخ'));
+    }
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'})[m]);
+    }
+
+    async function renderUsers() {
+        const grid = document.getElementById('usersGrid');
+        const users = await fetchUsers();
+        if (!users.length) { grid.innerHTML = '<div style="text-align:center;padding:30px;">لا يوجد مستخدمون</div>'; return; }
+        grid.innerHTML = '';
+        for (const u of users) {
+            const card = document.createElement('div');
+            card.className = 'user-card';
+            card.innerHTML = `
+                <div class="user-header">
+                    <span class="user-name">${escapeHtml(u.name)}</span>
+                    <span class="user-badge ${u.blocked ? 'badge-blocked' : (u.disabled ? 'badge-disabled' : 'badge-active')}">${u.blocked ? 'محظور' : (u.disabled ? 'معطل' : 'نشط')}</span>
+                </div>
+                <div class="user-body">
+                    <div class="info-row"><span class="info-label">المعرف:</span><span class="info-value">${escapeHtml(u.user_id)}</span></div>
+                    <div class="info-row"><span class="info-label">رقم الهاتف:</span><span class="info-value">${escapeHtml(u.phone || 'غير مسجل')}</span></div>
+                    <div class="info-row"><span class="info-label">آخر تواجد:</span><span class="info-value">${u.last_seen ? new Date(u.last_seen).toLocaleString() : 'غير معروف'}</span></div>
+                    <div class="info-row"><span class="info-label">المجموعات المستهدفة:</span><span class="info-value">${(u.groups || []).length} مجموعة</span></div>
+                    <div class="info-row"><span class="info-label">كلمات مراقبة:</span><span class="info-value">${escapeHtml((u.watch_words || []).join('، ') || 'لا يوجد')}</span></div>
+                    <div class="info-row"><span class="info-label">ردود تلقائية:</span><span class="info-value">${(u.auto_replies || []).length} قاعدة</span></div>
+                    <div class="info-row"><span class="info-label">تنبيهات:</span><span class="info-value">${u.alerts_count}</span></div>
+                    <div class="info-row"><span class="info-label">المراقبة:</span><span class="info-value">${u.monitoring_active ? '✅ تعمل' : '⏹ متوقفة'}</span></div>
+                    <div class="info-row"><span class="info-label">إرسال مجدول:</span><span class="info-value">${u.scheduled_active ? '✅ نشط' : '⏹ غير نشط'}</span></div>
+                    <div class="actions">
+                        <button class="btn btn-warning btn-sm" onclick="toggleBlock('${u.user_id}', ${!u.blocked})">${u.blocked ? 'إلغاء الحظر' : 'حظر'}</button>
+                        <button class="btn btn-warning btn-sm" onclick="toggleDisable('${u.user_id}', ${!u.disabled})">${u.disabled ? 'تفعيل' : 'تعطيل'}</button>
+                        <button class="btn btn-primary btn-sm" onclick="fetchChats('${u.user_id}')"><i class="fas fa-download"></i> جلب مجموعاته</button>
+                        <button class="btn btn-primary btn-sm" onclick="viewAlerts('${u.user_id}')"><i class="fas fa-bell"></i> تنبيهاته</button>
+                    </div>
+                    <div id="chats_${u.user_id}" class="chats-list" style="display:none;"></div>
+                    <div id="alerts_${u.user_id}" class="alerts-list" style="display:none;"></div>
+                </div>`;
+            grid.appendChild(card);
+        }
+    }
+
+    function exportAllData() { window.location.href = '/admin/api/export'; }
+    
+    async function restartServer() {
+        if (!confirm('⚠️ هل أنت متأكد؟\n\nإعادة التشغيل ستؤدي إلى قطع جميع الاتصالات الحالية.')) return;
+        const btn = event.currentTarget;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> جارٍ الإعادة...';
+        try {
+            const res = await fetch('/admin/api/restart', { method: 'POST' });
+            const data = await res.json();
+            alert(data.message);
+            setTimeout(() => window.location.href = '/', 2000);
+        } catch (e) {
+            alert('فشل إعادة التشغيل: ' + e.message);
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-power-off"></i> إعادة تشغيل الخادم';
+        }
+    }
+
+    function refreshData() { renderUsers(); populateUsersSelect(); }
+
+    document.addEventListener('DOMContentLoaded', () => { refreshData(); setInterval(refreshData, 30000); });
+</script>
+</body>
+</html>

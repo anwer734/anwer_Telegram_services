@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: telegram-monitor
+    runtime: python
+    repo: https://github.com/anwer734/anwer_Telegram_services
+    branch: main
+    plan: free
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.0
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: PORT
+        value: 5000
+    buildCommand: |
+      pip install -r requirements.txt
+    startCommand: gunicorn app:app --worker-class eventlet -w 1 --bind 0.0.0.0:$PORT
