@@ -379,9 +379,10 @@ class UserData:
         self.scheduled_image = None
 
     def to_dict(self):
+        slot = self.user_id.split('__', 1)[1] if '__' in self.user_id else self.user_id
         return {
             "user_id": self.user_id,
-            "name": PREDEFINED_USERS.get(self.user_id, {}).get("name", self.user_id),
+            "name": PREDEFINED_USERS.get(slot, {}).get("name", slot),
             "phone": self.phone_number,
             "authenticated": self.authenticated,
             "last_seen": self.last_seen.isoformat() if self.last_seen else None,
@@ -1124,12 +1125,35 @@ def get_or_create_user(user_id):
         return USERS[user_id]
 
 
+VALID_SLOTS = list(PREDEFINED_USERS.keys())  # ['user_1', ..., 'user_5']
+
+
+def get_visitor_id():
+    vid = session.get('visitor_id')
+    if not vid:
+        vid = str(uuid.uuid4()).replace('-', '')
+        session['visitor_id'] = vid
+    return vid
+
+
+def get_current_slot():
+    slot = session.get('user_slot', 'user_1')
+    if slot not in VALID_SLOTS:
+        slot = 'user_1'
+        session['user_slot'] = slot
+    return slot
+
+
 def get_current_user_id():
-    uid = session.get('user_id', 'user_1')
-    if uid not in PREDEFINED_USERS:
-        uid = 'user_1'
-        session['user_id'] = uid
-    return uid
+    vid = get_visitor_id()
+    slot = get_current_slot()
+    return f"{vid}__{slot}"
+
+
+def get_slot_from_uid(uid):
+    if '__' in uid:
+        return uid.split('__', 1)[1]
+    return uid if uid in VALID_SLOTS else 'user_1'
 
 
 def update_last_seen(user_id):
@@ -1198,13 +1222,15 @@ def service_worker():
 @app.route("/")
 def index():
     uid = get_current_user_id()
+    slot = get_current_slot()
     get_or_create_user(uid)
     settings = load_settings(uid)
     settings['api_configured'] = bool(API_ID and API_HASH)
     return render_template('index.html',
                            settings=settings,
                            predefined_users=PREDEFINED_USERS,
-                           current_user_id=uid)
+                           current_user_id=slot,
+                           current_user_slot=slot)
 
 
 # ========== مسارات API الرئيسية (نفس الكود الأصلي) ==========
@@ -1272,11 +1298,12 @@ def api_get_auto_replies():
 @app.route("/api/switch_user", methods=["POST"])
 def api_switch_user():
     data = request.json or {}
-    new_uid = data.get('user_id')
-    if not new_uid or new_uid not in PREDEFINED_USERS:
+    new_slot = data.get('user_id')
+    if not new_slot or new_slot not in VALID_SLOTS:
         return jsonify({"success": False, "message": "مستخدم غير صالح"})
-    session['user_id'] = new_uid
+    session['user_slot'] = new_slot
     session.permanent = True
+    new_uid = get_current_user_id()
     ud = get_or_create_user(new_uid)
     if ud.phone_number:
         ensure_client_running(new_uid)
@@ -1286,7 +1313,7 @@ def api_switch_user():
     tg_name = ud.telegram_name or settings.get('telegram_name') or ''
     return jsonify({
         "success": True,
-        "message": f"✅ تم التبديل إلى {tg_name or PREDEFINED_USERS[new_uid]['name']}",
+        "message": f"✅ تم التبديل إلى {tg_name or PREDEFINED_USERS[new_slot]['name']}",
         "settings": settings,
         "logged_in": ud.authenticated,
         "awaiting_code": ud.awaiting_code,
@@ -2216,17 +2243,17 @@ def admin_api_users():
     if not session.get('admin_authenticated'):
         return jsonify({"error": "Unauthorized"}), 401
     users_data = []
-    for uid in PREDEFINED_USERS:
-        ud = get_or_create_user(uid)
-        users_data.append(ud.to_dict())
+    with USERS_LOCK:
+        for ud in list(USERS.values()):
+            users_data.append(ud.to_dict())
     return jsonify({"success": True, "users": users_data})
 
 
-@app.route("/admin/api/user/<user_id>", methods=["POST"])
+@app.route("/admin/api/user/<path:user_id>", methods=["POST"])
 def admin_user_action(user_id):
     if not session.get('admin_authenticated'):
         return jsonify({"error": "Unauthorized"}), 401
-    if user_id not in PREDEFINED_USERS:
+    if user_id not in USERS:
         return jsonify({"success": False, "message": "مستخدم غير موجود"}), 404
     data = request.json or {}
     action = data.get("action")
@@ -2253,11 +2280,11 @@ def admin_user_action(user_id):
     return jsonify({"success": False, "message": "إجراء غير معروف"}), 400
 
 
-@app.route("/admin/api/fetch_chats/<user_id>")
+@app.route("/admin/api/fetch_chats/<path:user_id>")
 def admin_fetch_chats(user_id):
     if not session.get('admin_authenticated'):
         return jsonify({"error": "Unauthorized"}), 401
-    if user_id not in PREDEFINED_USERS:
+    if user_id not in USERS:
         return jsonify({"success": False, "message": "مستخدم غير موجود"}), 404
     ud = get_or_create_user(user_id)
     if not ud.authenticated:
@@ -2297,21 +2324,21 @@ def admin_fetch_chats(user_id):
         return jsonify({"success": False, "message": str(e)}), 500
 
 
-@app.route("/admin/api/user_alerts/<user_id>")
+@app.route("/admin/api/user_alerts/<path:user_id>")
 def admin_user_alerts(user_id):
     if not session.get('admin_authenticated'):
         return jsonify({"error": "Unauthorized"}), 401
-    if user_id not in PREDEFINED_USERS:
+    if user_id not in USERS:
         return jsonify({"success": False, "message": "مستخدم غير موجود"}), 404
     ud = get_or_create_user(user_id)
     return jsonify({"success": True, "alerts": ud.alerts[:50]})
 
 
-@app.route("/admin/api/search/<user_id>", methods=["POST"])
+@app.route("/admin/api/search/<path:user_id>", methods=["POST"])
 def admin_search(user_id):
     if not session.get('admin_authenticated'):
         return jsonify({"error": "Unauthorized"}), 401
-    if user_id not in PREDEFINED_USERS:
+    if user_id not in USERS:
         return jsonify({"success": False, "message": "مستخدم غير موجود"}), 404
     ud = get_or_create_user(user_id)
     if not ud.authenticated or not ud.client_manager:
@@ -2334,11 +2361,13 @@ def admin_export_data():
     if not session.get('admin_authenticated'):
         return jsonify({"error": "Unauthorized"}), 401
     export_data = {}
-    for uid in PREDEFINED_USERS:
-        ud = get_or_create_user(uid)
+    with USERS_LOCK:
+        active_users = list(USERS.items())
+    for uid, ud in active_users:
+        slot = get_slot_from_uid(uid)
         user_data = {
             "user_id": uid,
-            "name": PREDEFINED_USERS[uid]["name"],
+            "name": PREDEFINED_USERS.get(slot, {}).get("name", uid),
             "phone": ud.phone_number,
             "authenticated": ud.authenticated,
             "last_seen": ud.last_seen.isoformat() if ud.last_seen else None,
@@ -2376,10 +2405,7 @@ def admin_restart():
 # ========== Socket.IO Events ==========
 @socketio.on('connect')
 def handle_connect():
-    uid = session.get('user_id', 'user_1')
-    if uid not in PREDEFINED_USERS:
-        uid = 'user_1'
-        session['user_id'] = uid
+    uid = get_current_user_id()
     join_room(uid)
     get_or_create_user(uid)
     update_last_seen(uid)
@@ -2389,14 +2415,13 @@ def handle_connect():
 
 @socketio.on('join_user_room')
 def handle_join_room(data):
-    uid = data.get('user_id', session.get('user_id', 'user_1'))
-    if uid in PREDEFINED_USERS:
-        join_room(uid)
+    uid = get_current_user_id()
+    join_room(uid)
 
 
 @socketio.on('disconnect')
 def handle_disconnect():
-    uid = session.get('user_id', 'user_1')
+    uid = get_current_user_id()
     leave_room(uid)
 
 
@@ -2409,21 +2434,20 @@ def load_all_sessions():
     logger.info("Loading existing sessions...")
     for filename in os.listdir(SESSIONS_DIR):
         if filename.endswith('.json'):
-            uid = filename.split('.')[0]
-            if uid in PREDEFINED_USERS:
-                settings = load_settings(uid)
-                if settings.get('phone'):
-                    ud = get_or_create_user(uid)
-                    if settings.get('monitoring_active'):
-                        ud.monitoring_active = True
-                        ud.is_running = True
-                    if settings.get('scheduled_active') and settings.get('scheduled_interval'):
-                        ud.scheduled_active = True
-                        ud.scheduled_interval = settings.get('scheduled_interval', 0)
-                        ud.scheduled_groups = settings.get('scheduled_groups', [])
-                        ud.scheduled_message = settings.get('scheduled_message', '')
-                        ud.scheduled_image = settings.get('scheduled_image')
-                    logger.info(f"Loaded settings for {uid}")
+            uid = filename.split('.json')[0]
+            settings = load_settings(uid)
+            if settings.get('phone'):
+                ud = get_or_create_user(uid)
+                if settings.get('monitoring_active'):
+                    ud.monitoring_active = True
+                    ud.is_running = True
+                if settings.get('scheduled_active') and settings.get('scheduled_interval'):
+                    ud.scheduled_active = True
+                    ud.scheduled_interval = settings.get('scheduled_interval', 0)
+                    ud.scheduled_groups = settings.get('scheduled_groups', [])
+                    ud.scheduled_message = settings.get('scheduled_message', '')
+                    ud.scheduled_image = settings.get('scheduled_image')
+                logger.info(f"Loaded settings for {uid}")
 
 
 if __name__ == '__main__':
