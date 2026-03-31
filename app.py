@@ -1186,6 +1186,15 @@ def add_no_cache(response):
     return response
 
 
+@app.route("/sw.js")
+def service_worker():
+    response = send_from_directory('static', 'sw.js')
+    response.headers['Content-Type'] = 'application/javascript'
+    response.headers['Service-Worker-Allowed'] = '/'
+    response.headers['Cache-Control'] = 'no-cache'
+    return response
+
+
 @app.route("/")
 def index():
     uid = get_current_user_id()

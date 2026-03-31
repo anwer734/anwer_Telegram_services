@@ -475,7 +475,7 @@
         </div>
     </div>
     <div style="display:flex;align-items:center;gap:10px">
-        <button onclick="showInstallModal()" style="background:linear-gradient(135deg,#25d366,#128c7e);color:#fff;border:none;border-radius:10px;padding:7px 14px;cursor:pointer;font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px">
+        <button onclick="doInstallPWA()" style="background:linear-gradient(135deg,#25d366,#128c7e);color:#fff;border:none;border-radius:10px;padding:7px 14px;cursor:pointer;font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px">
             <i class="fas fa-mobile-alt"></i> تثبيت التطبيق
         </button>
         <div id="connectionStatus" class="status-badge disconnected">
@@ -486,17 +486,24 @@
 </div>
 
 <!-- Install Modal -->
-<div id="installModal" class="modal-overlay">
-    <div class="modal">
-        <div class="modal-header">
-            <h3><i class="fas fa-mobile-alt"></i> تثبيت كتطبيق جوال</h3>
-            <button class="modal-close" onclick="closeInstallModal()">✕</button>
+<div id="pwaInstallBanner" style="display:none;position:fixed;bottom:0;left:0;right:0;z-index:9999;background:linear-gradient(135deg,#1e3c78,#2a5298);padding:16px 20px;box-shadow:0 -4px 20px rgba(0,0,0,0.4);animation:slideUp 0.4s ease;">
+    <div style="display:flex;align-items:center;gap:14px;max-width:500px;margin:0 auto;">
+        <img src="/static/icons/icon-192.png" style="width:48px;height:48px;border-radius:12px;flex-shrink:0;" alt="icon">
+        <div style="flex:1;min-width:0;">
+            <div style="font-weight:700;font-size:15px;color:#fff;margin-bottom:2px;">تثبيت التطبيق</div>
+            <div style="font-size:12px;color:rgba(255,255,255,0.75);">أضف مركز سرعة انجاز إلى شاشتك الرئيسية</div>
         </div>
-        <div style="font-size:12px;color:var(--text-muted);margin-bottom:14px">
-            لتثبيت التطبيق على هاتفك، افتح القائمة (⋮) ثم اختر "تثبيت التطبيق" أو "Add to Home Screen"
-        </div>
+        <button onclick="doInstallPWA()" style="background:#fff;color:#1e3c78;border:none;border-radius:10px;padding:10px 18px;font-weight:700;font-size:14px;cursor:pointer;white-space:nowrap;">تثبيت</button>
+        <button onclick="dismissPWABanner()" style="background:transparent;border:none;color:rgba(255,255,255,0.7);font-size:22px;cursor:pointer;padding:4px;line-height:1;">✕</button>
     </div>
 </div>
+
+<style>
+@keyframes slideUp {
+    from { transform: translateY(100%); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+}
+</style>
 
 <!-- Toast Container -->
 <div class="toast-container" id="toastContainer"></div>
@@ -1412,8 +1419,35 @@ function closeEditModal() { document.getElementById('editBatchModal').classList.
 async function confirmEditBatch() { const batchId = document.getElementById('editBatchId').value; const newText = document.getElementById('editBatchText').value.trim(); if (!newText) { showToast('❌ النص لا يمكن أن يكون فارغاً', 'error'); return; } const res = await fetch('/api/edit_batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch_id: batchId, new_text: newText }) }); const data = await res.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) closeEditModal(); }
 async function deleteBatch(batchId, groupCount) { if (!confirm(`⚠️ سيتم حذف الرسالة من ${groupCount} مجموعة. هل أنت متأكد؟`)) return; const res = await fetch('/api/delete_batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch_id: batchId }) }); const data = await res.json(); showToast(data.message, data.success ? 'success' : 'error'); }
 
-function showInstallModal() { document.getElementById('installModal').classList.add('open'); }
-function closeInstallModal() { document.getElementById('installModal').classList.remove('open'); }
+let deferredInstallPrompt = null;
+
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (!sessionStorage.getItem('pwaBannerDismissed')) {
+        setTimeout(() => {
+            document.getElementById('pwaInstallBanner').style.display = 'block';
+        }, 3000);
+    }
+});
+
+window.addEventListener('appinstalled', () => {
+    document.getElementById('pwaInstallBanner').style.display = 'none';
+    deferredInstallPrompt = null;
+});
+
+async function doInstallPWA() {
+    if (!deferredInstallPrompt) return;
+    document.getElementById('pwaInstallBanner').style.display = 'none';
+    deferredInstallPrompt.prompt();
+    const { outcome } = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+}
+
+function dismissPWABanner() {
+    document.getElementById('pwaInstallBanner').style.display = 'none';
+    sessionStorage.setItem('pwaBannerDismissed', '1');
+}
 
 // ========== دوال الإدارة ==========
 async function openAdminModal() {
@@ -1578,6 +1612,9 @@ function exportAllData() { window.location.href = '/admin/api/export'; }
 async function restartServer() { if(confirm('إعادة التشغيل ستقطع الاتصالات. هل أنت متأكد؟')) { const res = await fetch('/admin/api/restart', {method:'POST'}); const data = await res.json(); alert(data.message); if(data.success) setTimeout(()=>window.location.reload(),2000); } }
 
 document.addEventListener('DOMContentLoaded', () => {
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+    }
     initSocket();
     if ('Notification' in window) Notification.requestPermission();
     addLog('🚀 تم تحميل التطبيق بنجاح', 'success');
