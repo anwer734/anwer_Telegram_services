@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة تحكم المسؤول | مركز سرعة انجاز</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #5865f2;
+            --danger: #ed4245;
+            --warning: #faa81a;
+            --success: #3ba55c;
+            --bg-main: #0d1117;
+            --bg-card: #161b22;
+            --border: #30363d;
+            --text: #e6edf3;
+            --text-muted: #8b949e;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { background: var(--bg-main); color: var(--text); font-family: 'Segoe UI', sans-serif; padding: 20px; direction: rtl; }
+        .container { max-width: 1400px; margin: auto; }
+        .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 20px; }
+        .toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+        .user-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 20px; }
+        .user-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+        .user-header { background: rgba(88,101,242,0.1); padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+        .user-name { font-size: 18px; font-weight: bold; }
+        .user-badge { padding: 3px 8px; border-radius: 20px; font-size: 11px; font-weight: bold; }
+        .badge-blocked { background: rgba(237,66,69,0.2); color: var(--danger); }
+        .badge-disabled { background: rgba(250,168,26,0.2); color: var(--warning); }
+        .badge-active { background: rgba(59,165,92,0.2); color: var(--success); }
+        .user-body { padding: 16px; }
+        .info-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid rgba(48,54,61,0.3); font-size: 13px; }
+        .info-label { color: var(--text-muted); font-weight: 600; }
+        .info-value { direction: ltr; text-align: left; word-break: break-word; }
+        .actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+        .btn { padding: 6px 12px; border-radius: 8px; border: none; cursor: pointer; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; transition: 0.2s; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-danger { background: var(--danger); color: white; }
+        .btn-warning { background: var(--warning); color: black; }
+        .btn-success { background: var(--success); color: white; }
+        .btn-sm { padding: 4px 8px; font-size: 11px; }
+        .chats-list, .alerts-list { max-height: 200px; overflow-y: auto; background: var(--bg-main); border-radius: 8px; padding: 8px; margin-top: 8px; font-size: 12px; }
+        .chat-item { padding: 4px 0; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; }
+        .copy-btn { background: none; border: none; color: var(--primary); cursor: pointer; }
+        .alert-item { border-right: 3px solid var(--danger); padding: 6px; margin-bottom: 6px; background: rgba(237,66,69,0.05); border-radius: 4px; }
+        .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid white; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* تنسيق مودال إدخال الرمز */
+        .modal-overlay {
+            display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 10000;
+            align-items: center; justify-content: center;
+        }
+        .modal-overlay.active { display: flex; }
+        .modal {
+            background: var(--bg-card); border: 1px solid var(--border); border-radius: 20px; padding: 30px;
+            max-width: 400px; width: 90%; text-align: center;
+        }
+        .modal input { width: 100%; padding: 12px; margin: 15px 0; background: var(--bg-input); border: 1px solid var(--border); border-radius: 10px; color: var(--text); font-size: 16px; text-align: center; }
+        .modal button { margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1><i class="fas fa-user-shield"></i> لوحة تحكم المسؤول</h1>
+    <div id="adminContent" style="display: none;">
+        <div class="card">
+            <div class="toolbar">
+                <div><i class="fas fa-users"></i> المستخدمون المسجلون</div>
+                <div style="display: flex; gap: 10px;">
+                    <button class="btn btn-success" onclick="exportAllData()"><i class="fas fa-download"></i> تحميل جميع البيانات</button>
+                    <button class="btn btn-danger" onclick="restartServer()"><i class="fas fa-power-off"></i> إعادة تشغيل الخادم</button>
+                    <button class="btn btn-primary" onclick="refreshData()"><i class="fas fa-sync-alt"></i> تحديث</button>
+                    <button class="btn btn-warning" onclick="logoutAdmin()"><i class="fas fa-sign-out-alt"></i> تسجيل الخروج</button>
+                </div>
+            </div>
+            <div id="usersGrid" class="user-grid"><div style="text-align: center; padding: 30px;">جاري التحميل...</div></div>
+        </div>
+    </div>
+</div>
+
+<!-- مودال إدخال الرمز السري -->
+<div id="codeModal" class="modal-overlay active">
+    <div class="modal">
+        <i class="fas fa-lock" style="font-size: 48px; color: var(--primary); margin-bottom: 15px; display: block;"></i>
+        <h3>التحقق من الصلاحية</h3>
+        <p style="margin: 10px 0; color: var(--text-muted);">أدخل الرمز السري للوصول إلى لوحة الإدارة</p>
+        <input type="password" id="secretCode" placeholder="الرمز السري">
+        <button class="btn btn-primary" onclick="verifyCode()">تحقق</button>
+        <div id="codeError" style="color: var(--danger); margin-top: 10px; font-size: 12px;"></div>
+    </div>
+</div>
+
+<script>
+    async function verifyCode() {
+        const code = document.getElementById('secretCode').value.trim();
+        const errorDiv = document.getElementById('codeError');
+        if (!code) {
+            errorDiv.textContent = 'الرجاء إدخال الرمز';
+            return;
+        }
+        try {
+            const res = await fetch('/api/admin/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code })
+            });
+            const data = await res.json();
+            if (data.success) {
+                document.getElementById('codeModal').classList.remove('active');
+                document.getElementById('adminContent').style.display = 'block';
+                loadAdminData();
+            } else {
+                errorDiv.textContent = data.message || 'رمز غير صحيح';
+            }
+        } catch(e) {
+            errorDiv.textContent = 'خطأ في الاتصال';
+        }
+    }
+
+    async function logoutAdmin() {
+        await fetch('/api/admin/logout', { method: 'POST' });
+        document.getElementById('adminContent').style.display = 'none';
+        document.getElementById('codeModal').classList.add('active');
+        document.getElementById('secretCode').value = '';
+        document.getElementById('codeError').textContent = '';
+    }
+
+    async function loadAdminData() {
+        try {
+            const res = await fetch('/admin/api/users');
+            const data = await res.json();
+            if (data.success) renderUsers(data.users);
+        } catch(e) { console.error(e); }
+    }
+
+    function renderUsers(users) {
+        const grid = document.getElementById('usersGrid');
+        if (!users.length) { grid.innerHTML = '<div style="text-align:center;padding:30px;">لا يوجد مستخدمون</div>'; return; }
+        grid.innerHTML = '';
+        for (const u of users) {
+            const card = document.createElement('div');
+            card.className = 'user-card';
+            card.innerHTML = `
+                <div class="user-header">
+                    <span class="user-name">${escapeHtml(u.name)}</span>
+                    <span class="user-badge ${u.blocked ? 'badge-blocked' : (u.disabled ? 'badge-disabled' : 'badge-active')}">
+                        ${u.blocked ? 'محظور' : (u.disabled ? 'معطل' : 'نشط')}
+                    </span>
+                </div>
+                <div class="user-body">
+                    <div class="info-row"><span class="info-label">المعرف:</span><span class="info-value">${escapeHtml(u.user_id)}</span></div>
+                    <div class="info-row"><span class="info-label">رقم الهاتف:</span><span class="info-value">${escapeHtml(u.phone || 'غير مسجل')}</span></div>
+                    <div class="info-row"><span class="info-label">آخر تواجد:</span><span class="info-value">${u.last_seen ? new Date(u.last_seen).toLocaleString() : 'غير معروف'}</span></div>
+                    <div class="info-row"><span class="info-label">المجموعات المستهدفة:</span><span class="info-value">${(u.groups || []).length} مجموعة</span></div>
+                    <div class="info-row"><span class="info-label">كلمات مراقبة:</span><span class="info-value">${escapeHtml((u.watch_words || []).join('، ') || 'لا يوجد')}</span></div>
+                    <div class="info-row"><span class="info-label">ردود تلقائية:</span><span class="info-value">${(u.auto_replies || []).length} قاعدة</span></div>
+                    <div class="info-row"><span class="info-label">تنبيهات:</span><span class="info-value">${u.alerts_count}</span></div>
+                    <div class="info-row"><span class="info-label">المراقبة:</span><span class="info-value">${u.monitoring_active ? '✅ تعمل' : '⏹ متوقفة'}</span></div>
+                    <div class="info-row"><span class="info-label">إرسال مجدول:</span><span class="info-value">${u.scheduled_active ? '✅ نشط' : '⏹ غير نشط'}</span></div>
+                    <div class="actions">
+                        <button class="btn btn-warning btn-sm" onclick="toggleBlock('${u.user_id}', ${!u.blocked})">${u.blocked ? 'إلغاء الحظر' : 'حظر'}</button>
+                        <button class="btn btn-warning btn-sm" onclick="toggleDisable('${u.user_id}', ${!u.disabled})">${u.disabled ? 'تفعيل' : 'تعطيل'}</button>
+                        <button class="btn btn-primary btn-sm" onclick="fetchChats('${u.user_id}')"><i class="fas fa-download"></i> جلب مجموعاته</button>
+                        <button class="btn btn-primary btn-sm" onclick="viewAlerts('${u.user_id}')"><i class="fas fa-bell"></i> تنبيهاته</button>
+                    </div>
+                    <div id="chats_${u.user_id}" class="chats-list" style="display:none;"></div>
+                    <div id="alerts_${u.user_id}" class="alerts-list" style="display:none;"></div>
+                </div>
+            `;
+            grid.appendChild(card);
+        }
+    }
+
+    async function toggleBlock(userId, block) {
+        const res = await fetch(`/admin/api/user/${userId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'block', blocked: block })
+        });
+        if ((await res.json()).success) loadAdminData();
+        else alert('فشل التحديث');
+    }
+
+    async function toggleDisable(userId, disable) {
+        const res = await fetch(`/admin/api/user/${userId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'disable', disabled: disable })
+        });
+        if ((await res.json()).success) loadAdminData();
+        else alert('فشل التحديث');
+    }
+
+    async function fetchChats(userId) {
+        const container = document.getElementById(`chats_${userId}`);
+        container.style.display = 'block';
+        container.innerHTML = '<div class="spinner"></div> جاري جلب المجموعات...';
+        try {
+            const res = await fetch(`/admin/api/fetch_chats/${userId}`);
+            const data = await res.json();
+            if (data.success && data.chats.length) {
+                const list = data.chats.map(chat => `
+                    <div class="chat-item">
+                        <span><i class="fas ${chat.type === 'channel' ? 'fa-broadcast-tower' : 'fa-users'}"></i> ${escapeHtml(chat.title)}</span>
+                        <span><button class="copy-btn" onclick="copyToClipboard('${escapeHtml(chat.link)}')"><i class="fas fa-copy"></i></button>${chat.username ? `<a href="${chat.link}" target="_blank"><i class="fas fa-external-link-alt"></i></a>` : ''}</span>
+                    </div>`).join('');
+                container.innerHTML = `<div><button class="btn btn-success btn-sm" onclick="copyAllLinks('${userId}')"><i class="fas fa-copy"></i> نسخ جميع الروابط</button></div><div>${list}</div>`;
+                window[`chats_${userId}`] = data.chats.map(c => c.link);
+            } else {
+                container.innerHTML = '<div style="color:var(--danger)">لم يتم العثور على مجموعات</div>';
+            }
+        } catch(e) { container.innerHTML = '<div style="color:var(--danger)">حدث خطأ</div>'; }
+    }
+
+    function copyAllLinks(userId) { const links = window[`chats_${userId}`]; if(links) copyToClipboard(links.join('\n')); }
+
+    async function viewAlerts(userId) {
+        const container = document.getElementById(`alerts_${userId}`);
+        container.style.display = 'block';
+        container.innerHTML = '<div class="spinner"></div> جاري تحميل التنبيهات...';
+        const res = await fetch(`/admin/api/user_alerts/${userId}`);
+        const data = await res.json();
+        if (data.success && data.alerts.length) {
+            container.innerHTML = data.alerts.map(alert => `
+                <div class="alert-item">
+                    <div><strong>🔍 ${escapeHtml(alert.keyword)}</strong> في <strong>${escapeHtml(alert.group)}</strong> من ${escapeHtml(alert.sender)}</div>
+                    <div class="timestamp">${alert.message_time || alert.timestamp}</div>
+                    <div>${escapeHtml(alert.message.slice(0,150))}${alert.message.length>150?'...':''}</div>
+                </div>`).join('');
+        } else { container.innerHTML = '<div>لا توجد تنبيهات مسجلة</div>'; }
+    }
+
+    function copyToClipboard(text) { navigator.clipboard.writeText(text).then(() => alert('تم النسخ!')).catch(() => alert('فشل النسخ')); }
+    function escapeHtml(str) { if(!str) return ''; return str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'})[m]); }
+    function exportAllData() { window.location.href = '/admin/api/export'; }
+    async function restartServer() { if(!confirm('إعادة التشغيل ستقطع الاتصالات الحالية. هل أنت متأكد؟')) return; const res = await fetch('/admin/api/restart', {method:'POST'}); const data = await res.json(); alert(data.message); if(data.success) setTimeout(()=>window.location.reload(),2000); }
+    function refreshData() { loadAdminData(); }
+    window.onload = () => { /* لا شيء */ };
+</script>
+</body>
+</html>

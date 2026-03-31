@@ -7,7 +7,7 @@ import threading
 import re
 import uuid
 from threading import Lock
-from datetime import datetime, timedelta
+from datetime import datetime
 from functools import wraps
 from flask import Flask, session, request, jsonify, render_template, send_from_directory
 from flask_socketio import SocketIO, emit, join_room, leave_room
@@ -21,7 +21,8 @@ app.secret_key = os.environ.get("SESSION_SECRET", "telegram_secret_2024")
 app.config['PERMANENT_SESSION_LIFETIME'] = 3600 * 24 * 30
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
 
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
+ADMIN_USERNAME = "admin"
+ADMIN_PASSWORD = "772997043anwer"
 
 socketio = SocketIO(
     app,
@@ -44,27 +45,15 @@ API_ID = 22043994
 API_HASH = '56f64582b363d367280db96586b97801'
 DATA_FILE = "academic_knowledge.json"
 
-# ========== دوال التحقق (Admin) ==========
-def admin_required(f):
-    @wraps(f)
-    def decorated_function(*args, **kwargs):
-        auth = request.authorization
-        if not auth or auth.username != 'admin' or auth.password != ADMIN_PASSWORD:
-            return jsonify({"error": "Unauthorized"}), 401
-        return f(*args, **kwargs)
-    return decorated_function
-
 # ========== دوال استخراج الروابط والكلمات ==========
 def parse_entities(raw_text):
     entities = []
     found_raw = set()
-
     def add(val):
         k = val.lower().lstrip('@')
         if k not in found_raw and len(k) >= 4:
             found_raw.add(k)
             entities.append(val)
-
     for m in re.findall(r'https?://t\.me/\+([A-Za-z0-9_-]+)', raw_text):
         add(f"+{m}")
     for m in re.findall(r'https?://t\.me/joinchat/([A-Za-z0-9_-]+)', raw_text):
@@ -77,7 +66,6 @@ def parse_entities(raw_text):
         add(m)
     for m in re.findall(r'(?<!\d)(-100\d{9,})(?!\d)', raw_text):
         add(m)
-
     if not entities:
         for part in re.split(r'[\n,،\s|؛;/\\]+', raw_text):
             p = part.strip().lstrip('@')
@@ -126,12 +114,13 @@ def load_settings(user_id):
         logger.error(f"Load settings error: {e}")
     return {}
 
-# ========== البوت التعليمي المطور ==========
+# ========== البوت التعليمي (لهجة غير رسمية) ==========
 class LearningBot:
     def __init__(self, user_id=None):
         self.user_id = user_id
         self.client = None
         self.is_monitoring = False
+        self.reply_in_groups = False
         self.knowledge = self.load_knowledge()
         self.unknown_requests = []
         self.conversations = {}
@@ -144,25 +133,25 @@ class LearningBot:
             except:
                 pass
         return {
-            "حل": {
-                "description": "حل الواجبات والمسائل الدراسية بكافة المواد",
-                "questions": ["ما هي المادة؟", "كم عدد الأسئلة؟", "متى تحتاجها؟"]
+            "حل واجب": {
+                "description": "حل الواجبات والمسائل الدراسية",
+                "questions": ["وش المادة؟", "كم سؤال؟", "متى تحتاجه؟"],
+                "intent_keywords": ["حل", "واجب", "مسألة", "سؤال", "تمارين"]
             },
             "بحث": {
-                "description": "إعداد البحوث الأكاديمية والمشاريع البحثية",
-                "questions": ["ما هو موضوع البحث؟", "كم عدد الصفحات؟", "هل تريد مراجع محددة؟"]
-            },
-            "واجب": {
-                "description": "المساعدة في حل التكليفات والواجبات",
-                "questions": ["أي مادة؟", "كم عدد الأسئلة؟", "متى آخر موعد؟"]
+                "description": "إعداد البحوث الأكاديمية",
+                "questions": ["وش موضوع البحث؟", "كم صفحة؟", "تريد مراجع؟"],
+                "intent_keywords": ["بحث", "تقرير", "مشروع", "دراسة"]
             },
             "تلخيص": {
                 "description": "تلخيص الكتب والمحاضرات",
-                "questions": ["ما هو المحتوى المراد تلخيصه؟", "كم عدد الصفحات؟", "تلخيص مفصل أم مختصر؟"]
+                "questions": ["وش المحتوى؟", "كم صفحة؟", "ملخص مفصل ولا مختصر؟"],
+                "intent_keywords": ["تلخيص", "ملخص", "اختصار"]
             },
             "ترجمة": {
-                "description": "ترجمة النصوص من وإلى العربية",
-                "questions": ["ما هي اللغة المصدر؟", "كم عدد الكلمات؟", "ترجمة أكاديمية أم عادية؟"]
+                "description": "ترجمة النصوص",
+                "questions": ["اللغة المصدر؟", "كم كلمة؟", "أكاديمية ولا عادية؟"],
+                "intent_keywords": ["ترجمة", "ترجم", "نقل"]
             }
         }
 
@@ -173,7 +162,7 @@ class LearningBot:
     async def start_with_client(self, client):
         self.client = client
         self.register_handlers()
-        logger.info(f"✅ البوت التعليمي بدأ العمل للمستخدم {self.user_id}")
+        logger.info(f"✅ البوت التعليمي بدأ للمستخدم {self.user_id}")
 
     def register_handlers(self):
         @self.client.on(events.NewMessage)
@@ -184,117 +173,138 @@ class LearningBot:
 
     def detect_service(self, text):
         text_low = text.lower()
-        services = list(self.knowledge.keys())
-        services.sort(key=len, reverse=True)
-        for service in services:
-            if service in text_low:
-                return service
-        return None
+        best_match = None
+        best_score = 0
+        for service, data in self.knowledge.items():
+            for kw in data.get("intent_keywords", []):
+                if kw in text_low:
+                    score = len(kw)
+                    if score > best_score:
+                        best_score = score
+                        best_match = service
+        return best_match
 
     async def handle_message(self, event):
         try:
-            text = event.message.message
+            text = event.message.text
             if not text or len(text) < 5:
                 return
 
-            chat_id = event.chat_id
             sender = await event.get_sender()
             sender_id = sender.id
-            sender_name = getattr(sender, 'first_name', '') or ''
+            sender_name = getattr(sender, 'first_name', '') or getattr(sender, 'username', '') or 'عزيزي'
+            is_group = event.is_group
+            chat_id = event.chat_id
 
-            conv_key = f"{chat_id}_{sender_id}"
-            
-            # كلمات تدل على طلب خدمة
-            intent_keywords = ["محتاج", "أبي", "اريد", "مين يسوي", "مساعدة", "حل", "عمل", "خدمة", "طلب", "ابي", "ابغى", "احتاج", "يساعد", "يقدر"]
-            text_low = text.lower()
-            
-            # التحقق من المحادثة النشطة
+            if is_group:
+                conv_key = f"group_{chat_id}_{sender_id}"
+            else:
+                conv_key = f"private_{sender_id}"
+
             if conv_key in self.conversations:
                 await self.handle_active_conversation(event, sender, conv_key, text, sender_name)
                 return
 
-            # البحث عن خدمة معروفة
-            found_service = self.detect_service(text_low)
-            
-            if found_service:
-                await self.start_service_conversation(event, sender, conv_key, found_service, sender_name)
+            if is_group and not self.reply_in_groups:
+                return
+
+            service = self.detect_service(text)
+            if service:
+                await self.start_service_conversation(event, sender, conv_key, service, sender_name)
             else:
-                # تخزين الطلب غير المعروف
-                self.unknown_requests.append({
-                    "raw_text": text,
-                    "suggested_name": text[:50],
-                    "time": datetime.now().strftime("%Y-%m-%d %H:%M"),
-                    "chat_id": chat_id,
-                    "sender_name": sender_name
-                })
-                socketio.emit('new_unknown', self.unknown_requests[-1], to=self.user_id)
+                if any(kw in text.lower() for kw in ["محتاج", "ابي", "اريد", "مساعدة", "يساعد"]):
+                    self.unknown_requests.append({
+                        "raw_text": text,
+                        "suggested_name": text[:50],
+                        "time": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                        "chat_id": chat_id,
+                        "sender_name": sender_name
+                    })
+                    socketio.emit('new_unknown', self.unknown_requests[-1], to=self.user_id)
 
         except Exception as e:
-            logger.error(f"Error in learning bot: {e}")
+            logger.error(f"خطأ في البوت: {e}")
 
     async def start_service_conversation(self, event, sender, conv_key, service, sender_name):
-        service_data = self.knowledge[service]
-        first_question = service_data["questions"][0] if service_data["questions"] else "ما هي تفاصيل طلبك؟"
-        
-        welcome_msg = (
-            f"أهلاً وسهلاً بك يا {sender_name} 🤝\n\n"
-            f"أنا متخصص في {service_data['description']}\n\n"
-            f"عشان أقدر أخدمك بالشكل المطلوب، {first_question}\n\n"
-            f"ولا تنسى، السعر ما راح نختلف عليه إن شاء الله 😊"
+        data = self.knowledge[service]
+        # رسالة أولى غير رسمية
+        intro_msg = (
+            f"أهلاً {sender_name} 👋\n"
+            f"وش تبي مني؟ {service} ولا شيء ثاني؟\n"
+            f"خبرني التفاصيل عشان أساعدك 👍"
         )
-        
-        await event.message.reply(welcome_msg)
-        
+        await self.client.send_message(sender.id, intro_msg)
+
         self.conversations[conv_key] = {
             "service": service,
-            "step": 0,
+            "step": -1,                 # مرحلة معرفة نوع الطلب
             "details": {},
-            "questions": service_data["questions"],
-            "sender_name": sender_name
+            "questions": data["questions"],
+            "sender_name": sender_name,
+            "service_type": None
         }
-        
-        socketio.emit('log_update', {"message": f"🤖 بدأ محادثة خدمة {service} مع {sender_name}"}, to=self.user_id)
+        socketio.emit('log_update', {"message": f"🤖 بدأ محادثة {service} مع {sender_name}"}, to=self.user_id)
 
     async def handle_active_conversation(self, event, sender, conv_key, text, sender_name):
         conv = self.conversations[conv_key]
-        current_step = conv["step"]
-        questions = conv["questions"]
+        step = conv["step"]
         service = conv["service"]
-        
-        if current_step < len(questions):
-            # تخزين الإجابة
-            conv["details"][f"q{current_step+1}"] = text
-            conv["step"] = current_step + 1
-            
-            if current_step + 1 < len(questions):
-                # سؤال تالي
-                response = f"تمام يا {sender_name}، {questions[current_step + 1]}"
-                await event.message.reply(response)
+        questions = conv["questions"]
+
+        # مرحلة جمع نوع الخدمة
+        if step == -1:
+            text_low = text.lower()
+            if "واجب" in text_low:
+                service_type = "واجب"
+            elif "اختبار" in text_low or "كويز" in text_low:
+                service_type = "اختبار"
+            elif "بحث" in text_low or "مشروع" in text_low:
+                service_type = "بحث"
+            elif "تلخيص" in text_low:
+                service_type = "تلخيص"
             else:
-                # اكتملت جميع الأسئلة
-                service_data = self.knowledge[service]
+                service_type = "خدمة"
+            conv["service_type"] = service_type
+            conv["step"] = 0
+            first_q = questions[0] if questions else "شنو التفاصيل؟"
+            await self.client.send_message(sender.id, f"تمام، {first_q}")
+            return
+
+        # باقي الخطوات
+        if step < len(questions):
+            conv["details"][f"q{step+1}"] = text
+            conv["step"] = step + 1
+            if step + 1 < len(questions):
+                next_q = questions[step + 1]
+                await self.client.send_message(sender.id, next_q)
+            else:
                 details_text = "\n".join([f"- {q}: {a}" for q, a in zip(questions, conv["details"].values())])
-                
                 final_msg = (
-                    f"ممتاز يا {sender_name} ✅\n\n"
-                    f"تم استلام طلبك بخصوص {service_data['description']}\n\n"
-                    f"تفاصيل الطلب:\n{details_text}\n\n"
-                    f"راح أتواصل معاك قريباً لتأكيد التفاصيل النهائية.\n\n"
-                    f"بالنسبة للسعر لا تقلق، لن نختلف إن شاء الله 😊\n\n"
-                    f"إذا عندك أي استفسار ثاني، أنا هنا."
+                    f"ممتاز {sender_name} ✅\n\n"
+                    f"تم استلام طلبك بخصوص {conv['service_type']}.\n"
+                    f"التفاصيل:\n{details_text}\n\n"
+                    f"راح أتواصل معاك قريباً عشان نكمل. إذا عندك إضافة خبرني 😊"
                 )
-                await event.message.reply(final_msg)
-                
-                # حذف المحادثة النشطة
+                await self.client.send_message(sender.id, final_msg)
                 del self.conversations[conv_key]
-                
-                socketio.emit('log_update', {"message": f"🤖 اكتمل طلب خدمة {service} من {sender_name}"}, to=self.user_id)
-        else:
-            # رد افتراضي
-            await event.message.reply(
-                f"أهلاً {sender_name}، طلبك قيد المتابعة. راح أتواصل معاك قريباً إن شاء الله 😊\n"
-                f"لا تقلق على السعر، أنا هنا لمساعدتك."
+                socketio.emit('log_update', {"message": f"🤖 اكتمل طلب {service} من {sender_name}"}, to=self.user_id)
+
+    async def handle_alert(self, alert, sender_id, sender_name, chat_title, keyword):
+        if not self.is_monitoring:
+            return
+        try:
+            service = self.detect_service(keyword)
+            desc = self.knowledge.get(service, {}).get("description", "تقديم الخدمات")
+            msg = (
+                f"مرحباً {sender_name} 👋\n"
+                f"لاحظت طلبك بخصوص '{keyword}' في '{chat_title}'.\n\n"
+                f"أنا متخصص في {desc}\n"
+                f"تبي مساعدتي؟ خبرني وش تحتاج 😊"
             )
+            await self.client.send_message(sender_id, msg)
+            socketio.emit('log_update', {"message": f"🤖 تم التواصل مع {sender_name} بخصوص {keyword}"}, to=self.user_id)
+        except Exception as e:
+            logger.error(f"خطأ في معالجة التنبيه: {e}")
 
     def get_unknown_requests(self):
         return self.unknown_requests
@@ -302,31 +312,30 @@ class LearningBot:
     def clear_unknown(self):
         self.unknown_requests = []
 
-    def add_service(self, service_name, description, questions=None):
-        if service_name and description:
-            if questions is None:
-                questions = ["ما هي تفاصيل طلبك؟", "متى تحتاجها؟"]
-            self.knowledge[service_name] = {
-                "description": description,
-                "questions": questions
+    def add_service(self, name, desc, questions=None, keywords=None):
+        if name and desc:
+            self.knowledge[name] = {
+                "description": desc,
+                "questions": questions or ["شنو التفاصيل؟", "متى تحتاجه؟"],
+                "intent_keywords": keywords or [name]
             }
             self.save_knowledge()
             return True
         return False
 
-    def delete_service(self, service_name):
-        if service_name in self.knowledge:
-            del self.knowledge[service_name]
+    def delete_service(self, name):
+        if name in self.knowledge:
+            del self.knowledge[name]
             self.save_knowledge()
             return True
         return False
 
-    def update_service_questions(self, service_name, questions):
-        if service_name in self.knowledge:
-            self.knowledge[service_name]["questions"] = questions
-            self.save_knowledge()
-            return True
-        return False
+    def get_services(self):
+        return self.knowledge
+
+    def toggle_reply_in_groups(self):
+        self.reply_in_groups = not self.reply_in_groups
+        return self.reply_in_groups
 
 
 learning_bots = {}
@@ -339,7 +348,7 @@ def get_learning_bot(user_id):
         return learning_bots[user_id]
 
 
-# ========== دوال المستخدم ==========
+# ========== دوال المستخدم وإدارة الجلسات ==========
 class UserData:
     def __init__(self, user_id):
         self.user_id = user_id
@@ -485,13 +494,13 @@ class TelegramClientManager:
                         socketio.emit('telegram_name_update', {'name': tg_name}, to=self.user_id)
                 except Exception as me_err:
                     logger.warning(f"Could not get 'me' for {self.user_id}: {me_err}")
-                
+
                 # تشغيل البوت التعليمي
                 bot = get_learning_bot(self.user_id)
                 if bot.is_monitoring:
                     await bot.start_with_client(self.client)
                     self.learning_bot = bot
-                
+
                 logger.info(f"✅ {self.user_id} auto-authorized")
             else:
                 logger.info(f"Client for {self.user_id} not authorized yet")
@@ -706,6 +715,10 @@ class TelegramClientManager:
                             "message": f"🚨 تنبيه: '{kw}' في [{chat_title}] من [{sender_name}]"
                         }, to=self.user_id)
 
+                        # إرسال إشعار إلى البوت التعليمي
+                        if self.learning_bot and self.learning_bot.is_monitoring:
+                            await self.learning_bot.handle_alert(alert, sender_id, sender_name, chat_title, kw)
+
                         try:
                             sender_ref = f"@{sender_username}" if sender_username else sender_name
                             group_ref = f"@{chat_username}" if chat_username else chat_title
@@ -718,7 +731,7 @@ class TelegramClientManager:
                         except:
                             pass
 
-            # الرد التلقائي
+            # الرد التلقائي (العادي)
             fresh_rules = load_settings(self.user_id)
             live_auto_replies = fresh_rules.get('auto_replies', [])
             if not live_auto_replies:
@@ -1000,7 +1013,7 @@ class TelegramClientManager:
         }, to=self.user_id)
         return {"ok": True, "deleted": ok_count, "failed": fail_count}
 
-    # ========== دوال البحث (مصلحة) ==========
+    # ========== دوال البحث ==========
     async def _search_messages_async(self, query, search_type, exclude_chats):
         import re
         results = []
@@ -1009,8 +1022,7 @@ class TelegramClientManager:
                 chat_id = dialog.entity.id
                 chat_username = getattr(dialog.entity, 'username', None)
                 chat_title = dialog.name
-                
-                # التحقق من الاستثناءات
+
                 skip = False
                 for ex in exclude_chats:
                     ex_clean = ex.strip().lstrip('@')
@@ -1019,14 +1031,14 @@ class TelegramClientManager:
                         break
                 if skip:
                     continue
-                
+
                 limit = 500
                 async for msg in self.client.iter_messages(dialog.entity, limit=limit):
                     if not msg.text:
                         continue
-                    
+
                     msg_text = msg.text
-                    
+
                     if search_type == 'text':
                         if query and query.lower() not in msg_text.lower():
                             continue
@@ -1067,7 +1079,7 @@ class TelegramClientManager:
                                 "date": msg.date.isoformat() if msg.date else datetime.now().isoformat(),
                                 "link": url
                             })
-                    
+
                     if len(results) >= 1000:
                         return results
         except Exception as e:
@@ -1186,36 +1198,7 @@ def index():
                            current_user_id=uid)
 
 
-@app.route("/admin")
-@admin_required
-def admin_panel():
-    return render_template('admin.html')
-
-
-@app.route("/sw.js")
-def service_worker():
-    sw_content = """
-self.addEventListener('install', event => { self.skipWaiting(); });
-self.addEventListener('activate', event => {
-    event.waitUntil(caches.keys().then(keys => Promise.all(keys.map(key => caches.delete(key)))));
-    self.clients.claim();
-});
-"""
-    from flask import Response
-    return Response(sw_content, mimetype='application/javascript')
-
-
-@app.route("/vite-hmr")
-def vite_hmr():
-    return "", 204
-
-
-@app.route("/static/uploads/<path:filename>")
-def uploaded_file(filename):
-    return send_from_directory(UPLOADS_DIR, filename)
-
-
-# ========== مسارات API الرئيسية ==========
+# ========== مسارات API الرئيسية (نفس الكود الأصلي) ==========
 @app.route("/api/get_login_status")
 def api_get_login_status():
     uid = get_current_user_id()
@@ -2071,13 +2054,13 @@ def api_bulk_join():
 def api_learning_toggle():
     uid = get_current_user_id()
     ud = get_or_create_user(uid)
-    
+
     if not ud.authenticated or not ud.client_manager:
         return jsonify({"success": False, "message": "يجب تسجيل الدخول أولاً"})
-    
+
     bot = get_learning_bot(uid)
     bot.is_monitoring = not bot.is_monitoring
-    
+
     if bot.is_monitoring and not bot.client:
         async def setup_bot():
             await bot.start_with_client(ud.client_manager.client)
@@ -2087,41 +2070,52 @@ def api_learning_toggle():
         except Exception as e:
             logger.error(f"Failed to start learning bot: {e}")
             return jsonify({"success": False, "message": str(e)})
-    
+
     state = "يعمل" if bot.is_monitoring else "متوقف"
     socketio.emit('log_update', {"message": f"🤖 البوت التعليمي الآن {state}"}, to=uid)
     return jsonify({"success": True, "active": bot.is_monitoring, "message": f"البوت الآن {state}"})
+
+
+@app.route("/api/learning/toggle_public", methods=["POST"])
+def api_learning_toggle_public():
+    uid = get_current_user_id()
+    bot = get_learning_bot(uid)
+    new_state = bot.toggle_reply_in_groups()
+    state_text = "مفعل" if new_state else "معطل"
+    socketio.emit('log_update', {"message": f"🤖 الرد في المجموعات {state_text}"}, to=uid)
+    return jsonify({"success": True, "reply_in_groups": new_state, "message": f"الرد في المجموعات {state_text}"})
 
 
 @app.route("/api/learning/status")
 def api_learning_status():
     uid = get_current_user_id()
     bot = get_learning_bot(uid)
-    return jsonify({"success": True, "active": bot.is_monitoring, "unknown_count": len(bot.unknown_requests)})
+    return jsonify({"success": True, "active": bot.is_monitoring, "reply_in_groups": bot.reply_in_groups, "unknown_count": len(bot.unknown_requests)})
 
 
 @app.route("/api/learning/services")
 def api_learning_services():
     uid = get_current_user_id()
     bot = get_learning_bot(uid)
-    return jsonify({"success": True, "services": bot.knowledge})
+    return jsonify({"success": True, "services": bot.get_services()})
 
 
 @app.route("/api/learning/teach", methods=["POST"])
 def api_learning_teach():
     uid = get_current_user_id()
     data = request.json or {}
-    service_name = data.get('service', '').strip()
-    description = data.get('description', '').strip()
-    questions = data.get('questions', ["ما هي تفاصيل طلبك؟", "متى تحتاجها؟"])
-    
-    if not service_name or not description:
+    name = data.get('service', '').strip()
+    desc = data.get('description', '').strip()
+    questions = data.get('questions', ["شنو التفاصيل؟", "متى تحتاجه؟"])
+    keywords = data.get('intent_keywords', [name])
+
+    if not name or not desc:
         return jsonify({"success": False, "message": "الخدمة والوصف مطلوبان"})
-    
+
     bot = get_learning_bot(uid)
-    if bot.add_service(service_name, description, questions):
-        socketio.emit('log_update', {"message": f"📚 تم تعلم خدمة جديدة: {service_name}"}, to=uid)
-        return jsonify({"success": True, "message": f"✅ تم تعلم خدمة {service_name} بنجاح"})
+    if bot.add_service(name, desc, questions, keywords):
+        socketio.emit('log_update', {"message": f"📚 تم تعلم خدمة جديدة: {name}"}, to=uid)
+        return jsonify({"success": True, "message": f"✅ تم تعلم خدمة {name} بنجاح"})
     return jsonify({"success": False, "message": "فشل في حفظ الخدمة"})
 
 
@@ -2129,15 +2123,15 @@ def api_learning_teach():
 def api_learning_delete():
     uid = get_current_user_id()
     data = request.json or {}
-    service_name = data.get('service', '').strip()
-    
-    if not service_name:
+    name = data.get('service', '').strip()
+
+    if not name:
         return jsonify({"success": False, "message": "اسم الخدمة مطلوب"})
-    
+
     bot = get_learning_bot(uid)
-    if bot.delete_service(service_name):
-        socketio.emit('log_update', {"message": f"🗑️ تم حذف خدمة: {service_name}"}, to=uid)
-        return jsonify({"success": True, "message": f"✅ تم حذف خدمة {service_name}"})
+    if bot.delete_service(name):
+        socketio.emit('log_update', {"message": f"🗑️ تم حذف خدمة: {name}"}, to=uid)
+        return jsonify({"success": True, "message": f"✅ تم حذف خدمة {name}"})
     return jsonify({"success": False, "message": "الخدمة غير موجودة"})
 
 
@@ -2161,33 +2155,57 @@ def api_learning_teach_from_unknown():
     uid = get_current_user_id()
     data = request.json or {}
     index = data.get('index', -1)
-    service_name = data.get('service', '').strip()
-    description = data.get('description', '').strip()
-    
+    name = data.get('service', '').strip()
+    desc = data.get('description', '').strip()
+
     if index < 0:
         return jsonify({"success": False, "message": "فهرس الطلب مطلوب"})
-    
+
     bot = get_learning_bot(uid)
     unknown_list = bot.get_unknown_requests()
-    
     if index >= len(unknown_list):
         return jsonify({"success": False, "message": "الطلب غير موجود"})
-    
-    if not service_name or not description:
+
+    if not name or not desc:
         return jsonify({"success": False, "message": "الخدمة والوصف مطلوبان"})
-    
-    if bot.add_service(service_name, description, ["ما هي تفاصيل طلبك؟", "متى تحتاجها؟"]):
+
+    if bot.add_service(name, desc):
         bot.unknown_requests.pop(index)
-        socketio.emit('log_update', {"message": f"📚 تم تعلم خدمة جديدة من الطلب: {service_name}"}, to=uid)
-        return jsonify({"success": True, "message": f"✅ تم تعلم خدمة {service_name} بنجاح"})
-    
+        socketio.emit('log_update', {"message": f"📚 تم تعلم خدمة جديدة من الطلب: {name}"}, to=uid)
+        return jsonify({"success": True, "message": f"✅ تم تعلم خدمة {name} بنجاح"})
+
     return jsonify({"success": False, "message": "فشل في حفظ الخدمة"})
 
 
-# ========== مسارات الإدارة ==========
+# ========== مسارات الإدارة (Admin API) ==========
+@app.route("/admin/api/login", methods=["POST"])
+def admin_login():
+    data = request.json or {}
+    username = data.get('username', '')
+    password = data.get('password', '')
+    if username == ADMIN_USERNAME and password == ADMIN_PASSWORD:
+        session['admin_authenticated'] = True
+        return jsonify({"success": True, "message": "تم تسجيل الدخول بنجاح"})
+    return jsonify({"success": False, "message": "اسم المستخدم أو كلمة المرور غير صحيحة"})
+
+
+@app.route("/admin/api/logout", methods=["POST"])
+def admin_logout():
+    session.pop('admin_authenticated', None)
+    return jsonify({"success": True})
+
+
+@app.route("/admin/api/check")
+def admin_check():
+    if session.get('admin_authenticated'):
+        return jsonify({"authenticated": True})
+    return jsonify({"authenticated": False})
+
+
 @app.route("/admin/api/users")
-@admin_required
 def admin_api_users():
+    if not session.get('admin_authenticated'):
+        return jsonify({"error": "Unauthorized"}), 401
     users_data = []
     for uid in PREDEFINED_USERS:
         ud = get_or_create_user(uid)
@@ -2196,8 +2214,9 @@ def admin_api_users():
 
 
 @app.route("/admin/api/user/<user_id>", methods=["POST"])
-@admin_required
 def admin_user_action(user_id):
+    if not session.get('admin_authenticated'):
+        return jsonify({"error": "Unauthorized"}), 401
     if user_id not in PREDEFINED_USERS:
         return jsonify({"success": False, "message": "مستخدم غير موجود"}), 404
     data = request.json or {}
@@ -2226,8 +2245,9 @@ def admin_user_action(user_id):
 
 
 @app.route("/admin/api/fetch_chats/<user_id>")
-@admin_required
 def admin_fetch_chats(user_id):
+    if not session.get('admin_authenticated'):
+        return jsonify({"error": "Unauthorized"}), 401
     if user_id not in PREDEFINED_USERS:
         return jsonify({"success": False, "message": "مستخدم غير موجود"}), 404
     ud = get_or_create_user(user_id)
@@ -2269,8 +2289,9 @@ def admin_fetch_chats(user_id):
 
 
 @app.route("/admin/api/user_alerts/<user_id>")
-@admin_required
 def admin_user_alerts(user_id):
+    if not session.get('admin_authenticated'):
+        return jsonify({"error": "Unauthorized"}), 401
     if user_id not in PREDEFINED_USERS:
         return jsonify({"success": False, "message": "مستخدم غير موجود"}), 404
     ud = get_or_create_user(user_id)
@@ -2278,8 +2299,9 @@ def admin_user_alerts(user_id):
 
 
 @app.route("/admin/api/search/<user_id>", methods=["POST"])
-@admin_required
 def admin_search(user_id):
+    if not session.get('admin_authenticated'):
+        return jsonify({"error": "Unauthorized"}), 401
     if user_id not in PREDEFINED_USERS:
         return jsonify({"success": False, "message": "مستخدم غير موجود"}), 404
     ud = get_or_create_user(user_id)
@@ -2299,8 +2321,9 @@ def admin_search(user_id):
 
 
 @app.route("/admin/api/export")
-@admin_required
 def admin_export_data():
+    if not session.get('admin_authenticated'):
+        return jsonify({"error": "Unauthorized"}), 401
     export_data = {}
     for uid in PREDEFINED_USERS:
         ud = get_or_create_user(uid)
@@ -2328,8 +2351,9 @@ def admin_export_data():
 
 
 @app.route("/admin/api/restart", methods=["POST"])
-@admin_required
 def admin_restart():
+    if not session.get('admin_authenticated'):
+        return jsonify({"error": "Unauthorized"}), 401
     try:
         def restart():
             time.sleep(1)
