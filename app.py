@@ -226,24 +226,32 @@ class LearningBot:
             logger.error(f"خطأ في البوت: {e}")
 
     async def start_service_conversation(self, event, sender, conv_key, service, sender_name):
-        data = self.knowledge[service]
-        # رسالة أولى غير رسمية
-        intro_msg = (
-            f"أهلاً {sender_name} 👋\n"
-            f"وش تبي مني؟ {service} ولا شيء ثاني؟\n"
-            f"خبرني التفاصيل عشان أساعدك 👍"
-        )
-        await self.client.send_message(sender.id, intro_msg)
+        # رسالة غير رسمية كرد على الرسالة مباشرة
+        intro_msg = self.get_intro_message(service, sender_name)
+        await event.reply(intro_msg)
 
+        data = self.knowledge[service]
         self.conversations[conv_key] = {
             "service": service,
-            "step": -1,                 # مرحلة معرفة نوع الطلب
+            "step": -1,
             "details": {},
             "questions": data["questions"],
             "sender_name": sender_name,
             "service_type": None
         }
         socketio.emit('log_update', {"message": f"🤖 بدأ محادثة {service} مع {sender_name}"}, to=self.user_id)
+
+    def get_intro_message(self, service, sender_name):
+        if service == "حل واجب":
+            return f"ابشر وش عندك اخوي بساعدك فية. واجب ولا اختبار؟"
+        elif service == "بحث":
+            return f"هلا اخوي وش بحثك ابشر بسوية لك"
+        elif service == "تلخيص":
+            return f"اهلا وش المحتوى اللي تبي تلخيصه؟"
+        elif service == "ترجمة":
+            return f"مرحبًا وش النص اللي تبي ترجمته؟"
+        else:
+            return f"ابشر وش تحتاج؟ خبرني التفاصيل"
 
     async def handle_active_conversation(self, event, sender, conv_key, text, sender_name):
         conv = self.conversations[conv_key]
@@ -256,18 +264,21 @@ class LearningBot:
             text_low = text.lower()
             if "واجب" in text_low:
                 service_type = "واجب"
+                await event.reply("ابشر ارسل واجبك وابشر ما يهمك")
             elif "اختبار" in text_low or "كويز" in text_low:
                 service_type = "اختبار"
+                await event.reply("متى اختبارك؟")
             elif "بحث" in text_low or "مشروع" in text_low:
                 service_type = "بحث"
+                await event.reply("ابشر وش بحثك؟ ارسل العنوان والتفاصيل")
             elif "تلخيص" in text_low:
                 service_type = "تلخيص"
+                await event.reply("ارسل النص اللي تبي تلخيصه")
             else:
                 service_type = "خدمة"
+                await event.reply("شنو التفاصيل بالضبط؟")
             conv["service_type"] = service_type
             conv["step"] = 0
-            first_q = questions[0] if questions else "شنو التفاصيل؟"
-            await self.client.send_message(sender.id, f"تمام، {first_q}")
             return
 
         # باقي الخطوات
@@ -276,7 +287,7 @@ class LearningBot:
             conv["step"] = step + 1
             if step + 1 < len(questions):
                 next_q = questions[step + 1]
-                await self.client.send_message(sender.id, next_q)
+                await event.reply(next_q)
             else:
                 details_text = "\n".join([f"- {q}: {a}" for q, a in zip(questions, conv["details"].values())])
                 final_msg = (
@@ -285,7 +296,7 @@ class LearningBot:
                     f"التفاصيل:\n{details_text}\n\n"
                     f"راح أتواصل معاك قريباً عشان نكمل. إذا عندك إضافة خبرني 😊"
                 )
-                await self.client.send_message(sender.id, final_msg)
+                await event.reply(final_msg)
                 del self.conversations[conv_key]
                 socketio.emit('log_update', {"message": f"🤖 اكتمل طلب {service} من {sender_name}"}, to=self.user_id)
 
@@ -294,13 +305,8 @@ class LearningBot:
             return
         try:
             service = self.detect_service(keyword)
-            desc = self.knowledge.get(service, {}).get("description", "تقديم الخدمات")
-            msg = (
-                f"مرحباً {sender_name} 👋\n"
-                f"لاحظت طلبك بخصوص '{keyword}' في '{chat_title}'.\n\n"
-                f"أنا متخصص في {desc}\n"
-                f"تبي مساعدتي؟ خبرني وش تحتاج 😊"
-            )
+            # رسالة غير رسمية مباشرة
+            msg = f"ابشر وش تحتاج؟ {keyword} عندي خدمة تساعدك"
             await self.client.send_message(sender_id, msg)
             socketio.emit('log_update', {"message": f"🤖 تم التواصل مع {sender_name} بخصوص {keyword}"}, to=self.user_id)
         except Exception as e:
@@ -496,7 +502,6 @@ class TelegramClientManager:
                 except Exception as me_err:
                     logger.warning(f"Could not get 'me' for {self.user_id}: {me_err}")
 
-                # تشغيل البوت التعليمي
                 bot = get_learning_bot(self.user_id)
                 if bot.is_monitoring:
                     await bot.start_with_client(self.client)
@@ -716,7 +721,6 @@ class TelegramClientManager:
                             "message": f"🚨 تنبيه: '{kw}' في [{chat_title}] من [{sender_name}]"
                         }, to=self.user_id)
 
-                        # إرسال إشعار إلى البوت التعليمي
                         if self.learning_bot and self.learning_bot.is_monitoring:
                             await self.learning_bot.handle_alert(alert, sender_id, sender_name, chat_title, kw)
 
@@ -1219,6 +1223,11 @@ def service_worker():
     return response
 
 
+@app.route("/manifest.json")
+def manifest():
+    return send_from_directory('static', 'manifest.json', mimetype='application/manifest+json')
+
+
 @app.route("/")
 def index():
     uid = get_current_user_id()
@@ -1238,9 +1247,10 @@ def index():
 def api_get_login_status():
     uid = get_current_user_id()
     ud = get_or_create_user(uid)
+    # محاولة تشغيل العميل إذا كان هناك رقم هاتف وليس موثوقًا
     if ud.phone_number and not ud.authenticated:
         ensure_client_running(uid)
-        ud = get_or_create_user(uid)
+        ud = get_or_create_user(uid)  # تحديث الحالة
     return jsonify({
         "logged_in": ud.authenticated,
         "connected": ud.connected,
