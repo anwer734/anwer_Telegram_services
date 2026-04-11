@@ -168,7 +168,6 @@
         .btn:disabled { opacity: .5; cursor: not-allowed; transform: none !important; }
         .btn-sm { padding: 6px 12px; font-size: 12px; }
         .btn-lg { padding: 13px 28px; font-size: 15px; width: 100%; justify-content: center; }
-        /* إضافة تحميل للزر */
         .btn.loading { pointer-events: none; opacity: 0.6; position: relative; }
         .btn.loading::after {
             content: ''; width: 14px; height: 14px;
@@ -203,7 +202,6 @@
         .log-entry.success { color: #3ba55c; }
         .log-entry.info { color: var(--accent); }
 
-        /* تنسيق البحث */
         .search-filters {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -317,7 +315,6 @@
         }
         .toggle.active::after { transform: translateX(-20px); }
 
-        /* مودال عام */
         .modal-overlay {
             display: none; position: fixed; inset: 0;
             background: rgba(0,0,0,.7); z-index: 9000;
@@ -337,7 +334,6 @@
         .modal-header h3 { font-size: 18px; font-weight: 700; }
         .modal-close { background: none; border: none; color: var(--text-muted); font-size: 20px; cursor: pointer; }
 
-        /* مودال الإدارة */
         .admin-modal-content {
             background: var(--bg-card);
             border-radius: 20px;
@@ -469,7 +465,25 @@
         .alert-keyword { background: rgba(237,66,69,.2); color: var(--danger); padding: 3px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; }
         .alert-link { color: var(--primary); text-decoration: none; font-size: 12px; font-weight: 600; }
         .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid white; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
-        @keyframes spin { to { transform: rotate(360deg); } }
+        
+        /* تبويبات الإدارة الداخلية */
+        .tab-btn-admin {
+            padding: 8px 16px;
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            font-size: 14px;
+            border-radius: 8px;
+            transition: all .2s;
+        }
+        .tab-btn-admin.active {
+            background: var(--primary);
+            color: white;
+        }
+        .admin-tab-content {
+            margin-top: 16px;
+        }
     </style>
 </head>
 <body>
@@ -582,7 +596,6 @@
             <span id="userBtnName_{{ uid }}">{{ udata.name }}</span>
         </button>
         {% endfor %}
-        <!-- زر الإدارة -->
         <button class="user-btn" onclick="openAdminModal()" style="background:linear-gradient(135deg,#ed4245,#c23b3d);color:#fff;border:none;margin-right:auto">
             <i class="fas fa-user-shield"></i> الإدارة
         </button>
@@ -611,7 +624,7 @@
         <button class="tab-btn" onclick="showTab('tab-msgs', event)" id="tabMsgsBtn"><i class="fas fa-history"></i> رسائلي <span id="batchBadge" style="display:none;background:#ed4245;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;margin-right:4px">0</span></button>
     </div>
 
-    <!-- Tab: Login (مختصر) -->
+    <!-- Tab: Login -->
     <div id="tab-login" class="tab-content active">
         <div class="grid-2">
             <div class="card">
@@ -634,7 +647,7 @@
         </div>
     </div>
 
-    <!-- Tab: Send (مختصر) -->
+    <!-- Tab: Send -->
     <div id="tab-send" class="tab-content">
         <div class="card">
             <div class="card-header"><div class="card-icon" style="background:rgba(88,101,242,.15);color:var(--primary)"><i class="fas fa-paper-plane"></i></div><div><h3>إرسال الرسائل</h3><p>إرسال فوري أو مجدول مع صورة ثابتة</p></div></div>
@@ -658,13 +671,12 @@
                 <div style="display:flex;gap:8px;margin-top:8px"><button class="btn btn-sm" onclick="extractGroups()"><i class="fas fa-magic"></i> استخراج</button><input class="form-input" id="groupInput" placeholder="أضف رابطاً..." style="flex:1"><button class="btn btn-outline btn-sm" onclick="addGroup()"><i class="fas fa-plus"></i></button></div>
                 <div class="groups-container" id="groupsList"></div>
             </div>
-            <!-- زر الإرسال المتغير حسب الحالة -->
             <button class="btn btn-primary" id="btnSendNow" onclick="handleSendAction()"><i class="fas fa-paper-plane"></i> <span id="btnSendText">إرسال الآن</span></button>
             <div id="sendProgress" style="display:none;margin-top:10px"><div class="spinner"></div> <span id="sendProgressText"></span></div>
         </div>
     </div>
 
-    <!-- Tab: Monitor (مختصر) -->
+    <!-- Tab: Monitor -->
     <div id="tab-monitor" class="tab-content">
         <div class="grid-2">
             <div class="card">
@@ -680,7 +692,7 @@
         </div>
     </div>
 
-    <!-- Tab: Auto Reply (مختصر) -->
+    <!-- Tab: Auto Reply -->
     <div id="tab-autoreply" class="tab-content">
         <div class="grid-2">
             <div class="card">
@@ -696,7 +708,7 @@
         </div>
     </div>
 
-    <!-- Tab: Groups Join (مختصر) -->
+    <!-- Tab: Groups Join -->
     <div id="tab-groups" class="tab-content">
         <div class="card">
             <div class="card-header"><div class="card-icon" style="background:rgba(88,101,242,.15);color:var(--primary)"><i class="fas fa-link"></i></div><div><h3>الانضمام للمجموعات</h3><p>ألصق الروابط وسيفرزها النظام تلقائياً ثم ينضم</p></div></div>
@@ -708,7 +720,7 @@
         </div>
     </div>
 
-    <!-- Tab: البحث المتقدم (معدل) -->
+    <!-- Tab: Search -->
     <div id="tab-search" class="tab-content">
         <div class="card">
             <div class="card-header">
@@ -746,7 +758,7 @@
         </div>
     </div>
 
-    <!-- Tab: البوت التعليمي -->
+    <!-- Tab: Learning Bot -->
     <div id="tab-learning" class="tab-content">
         <div class="card">
             <div class="card-header">
@@ -768,7 +780,6 @@
             </div>
 
             <div class="grid-2">
-                <!-- قسم الخدمات المتاحة -->
                 <div>
                     <div class="card-header" style="border-bottom:none;padding-bottom:0">
                         <div class="card-icon" style="background:rgba(0,212,170,.15);color:var(--accent)"><i class="fas fa-book"></i></div>
@@ -779,8 +790,6 @@
                         <div style="text-align:center;padding:20px;color:var(--text-muted)"><div class="spinner"></div> جاري التحميل...</div>
                     </div>
                 </div>
-
-                <!-- قسم الطلبات غير المعروفة -->
                 <div>
                     <div class="card-header" style="border-bottom:none;padding-bottom:0">
                         <div class="card-icon" style="background:rgba(237,66,69,.15);color:var(--danger)"><i class="fas fa-question-circle"></i></div>
@@ -803,7 +812,7 @@
         </div>
     </div>
 
-    <!-- Tab: رسائلي -->
+    <!-- Tab: Sent Messages -->
     <div id="tab-msgs" class="tab-content">
         <div class="card">
             <div class="card-header"><div class="card-icon" style="background:rgba(0,212,170,.15);color:var(--accent)"><i class="fas fa-history"></i></div><div><h3>رسائلي المُرسلة</h3><p>تعديل أو حذف الرسائل التي أرسلتها لجميع المجموعات دفعةً واحدة</p></div><button class="btn btn-secondary btn-sm" onclick="loadSentBatches()"><i class="fas fa-sync"></i> تحديث</button></div>
@@ -822,7 +831,7 @@
         </div>
     </div>
 
-    <!-- Admin Modal (مدمج) -->
+    <!-- Admin Modal (مدمج مع إضافات GitHub, Errors, System Logs) -->
     <div id="adminModal" class="modal-overlay">
         <div class="admin-modal-content">
             <div class="admin-modal-header">
@@ -842,31 +851,80 @@
                         <button class="btn btn-danger btn-sm" onclick="restartServer()"><i class="fas fa-power-off"></i> إعادة التشغيل</button>
                         <button class="btn btn-secondary btn-sm" onclick="adminLogout()">تسجيل الخروج</button>
                     </div>
-                    <div id="adminUsersGrid" class="admin-user-grid">جاري التحميل...</div>
+                    <!-- تبويبات الإدارة الداخلية -->
+                    <div class="tabs" style="margin-bottom:16px; background:transparent; padding:0;">
+                        <button class="tab-btn-admin active" data-admin-tab="users">👥 المستخدمون</button>
+                        <button class="tab-btn-admin" data-admin-tab="github">🐙 إعدادات GitHub</button>
+                        <button class="tab-btn-admin" data-admin-tab="errors">⚠️ الأخطاء</button>
+                        <button class="tab-btn-admin" data-admin-tab="logs">📋 سجل النظام</button>
+                    </div>
+                    <!-- محتوى تبويب المستخدمين -->
+                    <div id="adminTabUsers" class="admin-tab-content active">
+                        <div id="adminUsersGrid" class="admin-user-grid">جاري التحميل...</div>
+                    </div>
+                    <!-- محتوى تبويب GitHub -->
+                    <div id="adminTabGithub" class="admin-tab-content" style="display:none;">
+                        <div class="card" style="margin-top:0;">
+                            <div class="form-group">
+                                <label class="form-label"><i class="fab fa-github"></i> رابط المستودع (مثال: username/repo)</label>
+                                <input type="text" id="githubRepo" class="form-input" placeholder="username/repo">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label"><i class="fas fa-key"></i> رمز الوصول الشخصي (Personal Access Token)</label>
+                                <input type="password" id="githubToken" class="form-input" placeholder="github_pat_...">
+                                <small class="text-muted" style="display:block;margin-top:4px;">يحتاج صلاحية `repo` لرفع الجلسات</small>
+                            </div>
+                            <div style="display:flex; gap:10px; margin-top:10px;">
+                                <button class="btn btn-primary" onclick="saveGitHubConfig()"><i class="fas fa-save"></i> حفظ الإعدادات</button>
+                                <button class="btn btn-secondary" onclick="testGitHubConfig()"><i class="fas fa-vial"></i> اختبار الاتصال</button>
+                            </div>
+                            <div id="githubStatusMsg" style="margin-top:12px;"></div>
+                        </div>
+                    </div>
+                    <!-- محتوى تبويب الأخطاء -->
+                    <div id="adminTabErrors" class="admin-tab-content" style="display:none;">
+                        <div style="margin-bottom:12px; display:flex; gap:10px;">
+                            <button class="btn btn-primary btn-sm" onclick="fixAllErrors()"><i class="fas fa-wrench"></i> إصلاح الكل</button>
+                            <button class="btn btn-danger btn-sm" onclick="clearAllErrors()"><i class="fas fa-trash"></i> مسح الأخطاء</button>
+                            <button class="btn btn-secondary btn-sm" onclick="loadErrors()"><i class="fas fa-sync"></i> تحديث</button>
+                        </div>
+                        <div id="errorsList" style="max-height:500px; overflow-y:auto;">
+                            <div style="text-align:center;padding:20px;">جاري التحميل...</div>
+                        </div>
+                    </div>
+                    <!-- محتوى تبويب سجل النظام -->
+                    <div id="adminTabLogs" class="admin-tab-content" style="display:none;">
+                        <div style="margin-bottom:12px;">
+                            <button class="btn btn-secondary btn-sm" onclick="loadSystemLogs()"><i class="fas fa-sync"></i> تحديث</button>
+                        </div>
+                        <div id="systemLogsList" style="max-height:500px; overflow-y:auto; font-family:monospace; font-size:12px;">
+                            <div style="text-align:center;padding:20px;">جاري التحميل...</div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
 
-</div>
-
-<!-- Modals for adding service and teaching from unknown -->
-<div id="addServiceModal" class="modal-overlay">
-    <div class="modal">
-        <div class="modal-header"><h3>➕ إضافة خدمة جديدة</h3><button class="modal-close" onclick="closeAddServiceModal()">✕</button></div>
-        <div class="form-group"><label class="form-label">اسم الخدمة</label><input id="newServiceName" class="form-input" placeholder="مثال: تصميم شعار"></div>
-        <div class="form-group"><label class="form-label">وصف الخدمة</label><textarea id="newServiceDesc" class="form-input" rows="3" placeholder="مثال: تصميم شعارات احترافية"></textarea></div>
-        <button class="btn btn-primary btn-lg" onclick="addNewService()">حفظ الخدمة</button>
+    <!-- Add Service Modal -->
+    <div id="addServiceModal" class="modal-overlay">
+        <div class="modal">
+            <div class="modal-header"><h3>➕ إضافة خدمة جديدة</h3><button class="modal-close" onclick="closeAddServiceModal()">✕</button></div>
+            <div class="form-group"><label class="form-label">اسم الخدمة</label><input id="newServiceName" class="form-input" placeholder="مثال: تصميم شعار"></div>
+            <div class="form-group"><label class="form-label">وصف الخدمة</label><textarea id="newServiceDesc" class="form-input" rows="3" placeholder="مثال: تصميم شعارات احترافية"></textarea></div>
+            <button class="btn btn-primary btn-lg" onclick="addNewService()">حفظ الخدمة</button>
+        </div>
     </div>
-</div>
 
-<div id="teachFromUnknownModal" class="modal-overlay">
-    <div class="modal">
-        <div class="modal-header"><h3>📖 تعلم خدمة جديدة من الطلب</h3><button class="modal-close" onclick="closeTeachModal()">✕</button></div>
-        <input type="hidden" id="teachUnknownIndex">
-        <div class="form-group"><label class="form-label">اسم الخدمة</label><input id="teachServiceName" class="form-input" placeholder="مثال: حل واجب"></div>
-        <div class="form-group"><label class="form-label">وصف الخدمة</label><textarea id="teachServiceDesc" class="form-input" rows="3" placeholder="وصف ما تقدمه هذه الخدمة"></textarea></div>
-        <button class="btn btn-primary btn-lg" onclick="confirmTeachFromUnknown()">تعلم الخدمة</button>
+    <!-- Teach From Unknown Modal -->
+    <div id="teachFromUnknownModal" class="modal-overlay">
+        <div class="modal">
+            <div class="modal-header"><h3>📖 تعلم خدمة جديدة من الطلب</h3><button class="modal-close" onclick="closeTeachModal()">✕</button></div>
+            <input type="hidden" id="teachUnknownIndex">
+            <div class="form-group"><label class="form-label">اسم الخدمة</label><input id="teachServiceName" class="form-input" placeholder="مثال: حل واجب"></div>
+            <div class="form-group"><label class="form-label">وصف الخدمة</label><textarea id="teachServiceDesc" class="form-input" rows="3" placeholder="وصف ما تقدمه هذه الخدمة"></textarea></div>
+            <button class="btn btn-primary btn-lg" onclick="confirmTeachFromUnknown()">تعلم الخدمة</button>
+        </div>
     </div>
 </div>
 
@@ -885,173 +943,64 @@ let currentSearchResults = [];
 let excludeChatsList = [];
 let learningBotActive = false;
 let learningReplyGroupsActive = false;
-
-// ========== متغيرات جديدة للإرسال المتكرر ==========
 let repeatSendingActive = false;
 let repeatInterval = 0;
 let repeatGroupsCount = 0;
 
-// ========== دوال البحث ==========
-function addExcludeChat() {
-    const input = document.getElementById('excludeInput');
-    let val = input.value.trim();
-    if (!val) return;
-    val.split(',').map(s => s.trim()).filter(s => s).forEach(item => {
-        if (!excludeChatsList.includes(item)) excludeChatsList.push(item);
-    });
-    renderExcludeTags();
-    input.value = '';
+// ========== دوال مساعدة عامة ==========
+function escapeHtml(str) {
+    if (!str) return '';
+    return str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'})[m]);
 }
 
-function removeExcludeChat(chat) {
-    excludeChatsList = excludeChatsList.filter(c => c !== chat);
-    renderExcludeTags();
-}
-
-function renderExcludeTags() {
-    const container = document.getElementById('excludeTags');
-    if (!excludeChatsList.length) {
-        container.innerHTML = '<span style="font-size:12px;color:var(--text-muted)">لا توجد استثناءات</span>';
-        return;
-    }
-    container.innerHTML = excludeChatsList.map(chat => `
-        <span class="exclude-tag">${chat}<span class="remove" onclick="removeExcludeChat('${chat.replace(/'/g, "\\'")}')">✕</span></span>
-    `).join('');
-}
-
-// ========== البحث المتقدم عبر Socket.IO ==========
-async function performSearch() {
-    const searchType = document.getElementById('searchType').value;
-    const query = document.getElementById('searchQuery').value.trim();
-    if (searchType === 'text' && !query) { showToast('أدخل نصاً للبحث', 'error'); return; }
-    if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; }
-
-    const resultsDiv = document.getElementById('searchResults');
-    resultsDiv.style.display = 'block';
-    resultsDiv.innerHTML = '<div style="text-align:center;"><div class="spinner"></div> جاري البحث في جميع المحادثات...</div>';
-    document.getElementById('exportSearchBtn').style.display = 'none';
-
-    // تعطيل زر البحث مؤقتاً
-    const searchBtn = event?.currentTarget;
-    if (searchBtn) setButtonLoading(searchBtn, true);
-
-    try {
-        const res = await fetch(`/admin/api/search/${currentUserId}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ query, search_type: searchType, exclude_chats: excludeChatsList })
-        });
-        const data = await res.json();
-        if (data.success) {
-            showToast(data.message, 'info');
-        } else {
-            resultsDiv.innerHTML = `<div style="color:var(--danger)">خطأ: ${data.message}</div>`;
-            if (searchBtn) setButtonLoading(searchBtn, false);
-        }
-    } catch (e) {
-        resultsDiv.innerHTML = `<div style="color:var(--danger)">فشل الاتصال: ${e.message}</div>`;
-        if (searchBtn) setButtonLoading(searchBtn, false);
+function setButtonLoading(btn, isLoading) {
+    if (!btn) return;
+    if (isLoading) {
+        btn.classList.add('loading');
+        btn.disabled = true;
+    } else {
+        btn.classList.remove('loading');
+        btn.disabled = false;
     }
 }
 
-// استقبال نتائج البحث عبر socket
-function initSearchSocket() {
-    if (!socket) return;
-    socket.on('admin_search_results', (data) => {
-        if (data.user_id === currentUserId) {
-            currentSearchResults = data.results;
-            displaySearchResults(data.results);
-            document.getElementById('exportSearchBtn').style.display = 'inline-flex';
-            showToast(`✅ تم العثور على ${data.count} نتيجة`, 'success');
-            // إعادة تمكين زر البحث
-            const searchBtn = document.querySelector('#tab-search .btn-primary');
-            if (searchBtn) setButtonLoading(searchBtn, false);
-        }
-    });
-    socket.on('admin_search_error', (data) => {
-        if (data.user_id === currentUserId) {
-            const resultsDiv = document.getElementById('searchResults');
-            resultsDiv.innerHTML = `<div style="color:var(--danger)">خطأ في البحث: ${data.error}</div>`;
-            const searchBtn = document.querySelector('#tab-search .btn-primary');
-            if (searchBtn) setButtonLoading(searchBtn, false);
-        }
-    });
+function copyToClipboard(text) {
+    navigator.clipboard.writeText(text).then(() => showToast('تم النسخ!', 'success')).catch(() => showToast('فشل النسخ', 'error'));
 }
 
-function displaySearchResults(results) {
-    const container = document.getElementById('searchResults');
-    if (!results.length) { container.innerHTML = '<div style="text-align:center;padding:20px">لا توجد نتائج</div>'; return; }
-    let html = `<div style="margin-bottom:10px">✅ تم العثور على ${results.length} نتيجة</div>`;
-    results.forEach(res => {
-        const date = new Date(res.date).toLocaleString('ar-EG');
-        html += `
-            <div class="result-item">
-                <div class="result-header">
-                    <span class="result-chat"><i class="fas fa-comments"></i> <strong>${escapeHtml(res.chat_title)}</strong> <a href="${res.chat_link}" target="_blank"><i class="fas fa-external-link-alt"></i></a></span>
-                    <span class="result-date">${date}</span>
-                </div>
-                <div class="result-message">
-                    <div><i class="fas fa-user"></i> المرسل: ${res.sender || 'غير معروف'}</div>
-                    <div style="margin-top:4px">${escapeHtml(res.message_text)}</div>
-                </div>
-                ${res.link ? `<div class="result-link"><i class="fas fa-link"></i> الرابط: <a href="${res.link}" target="_blank">${res.link}</a> <button class="copy-btn" onclick="copyToClipboard('${escapeHtml(res.link)}')"><i class="fas fa-copy"></i></button></div>` : ''}
-                <div class="result-actions">
-                    <button class="btn btn-sm" onclick="copyToClipboard('${escapeHtml(res.message_text).replace(/'/g, "\\'")}')"><i class="fas fa-copy"></i> نسخ النص</button>
-                    ${res.link ? `<button class="btn btn-sm" onclick="copyToClipboard('${escapeHtml(res.link)}')"><i class="fas fa-link"></i> نسخ الرابط</button>` : ''}
-                </div>
-            </div>`;
-    });
-    container.innerHTML = html;
+function showToast(message, type = 'info') {
+    const icons = { success: 'check-circle', error: 'exclamation-circle', info: 'info-circle', warning: 'exclamation-triangle' };
+    const container = document.getElementById('toastContainer');
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    toast.innerHTML = `<i class="fas fa-${icons[type] || 'info-circle'}"></i> ${message}`;
+    container.appendChild(toast);
+    setTimeout(() => toast.remove(), 4000);
 }
 
-function exportSearchResults() {
-    if (!currentSearchResults.length) return;
-    const blob = new Blob([JSON.stringify(currentSearchResults, null, 2)], {type: 'application/json'});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `search_results_${new Date().toISOString()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('تم تصدير النتائج بنجاح', 'success');
+function addLog(message, type = 'info') {
+    const logBox = document.getElementById('logBox');
+    const entry = document.createElement('div');
+    entry.className = `log-entry ${type}`;
+    const time = new Date().toLocaleTimeString('ar-EG');
+    entry.textContent = `[${time}] ${message}`;
+    logBox.appendChild(entry);
+    logBox.scrollTop = logBox.scrollHeight;
+    if (logBox.children.length > 200) logBox.removeChild(logBox.children[0]);
 }
 
-function clearSearch() {
-    document.getElementById('searchQuery').value = '';
-    document.getElementById('excludeInput').value = '';
-    excludeChatsList = [];
-    renderExcludeTags();
-    document.getElementById('searchResults').style.display = 'none';
-    currentSearchResults = [];
-    document.getElementById('exportSearchBtn').style.display = 'none';
-}
+function clearLog() { document.getElementById('logBox').innerHTML = ''; }
 
-// ========== دوال الإرسال المتكرر وحالة الأيقونة ==========
-async function loadRepeatStatus() {
-    try {
-        const res = await fetch('/api/get_repeat_status');
-        const data = await res.json();
-        if (data.success) {
-            repeatSendingActive = data.active;
-            repeatInterval = data.interval;
-            repeatGroupsCount = data.groups_count;
-            updateSendButtonState();
-        }
-    } catch(e) { console.error(e); }
-}
-
+// ========== دوال الإرسال المتكرر وحالة الأزرار ==========
 function updateSendButtonState() {
     const btn = document.getElementById('btnSendNow');
     const btnText = document.getElementById('btnSendText');
     if (!btn) return;
-    
     if (repeatSendingActive) {
-        // الإرسال المتكرر يعمل -> إظهار زر إيقاف
         btn.className = 'btn btn-danger';
         btnText.innerHTML = '<i class="fas fa-stop"></i> إيقاف الإرسال المتكرر';
         btn.onclick = () => stopRepeatSending();
     } else {
-        // الإرسال المتكرر متوقف -> إظهار زر إرسال (فوري أو مجدول حسب الاختيار)
         btn.className = 'btn btn-primary';
         if (sendType === 'scheduled') {
             btnText.innerHTML = '<i class="fas fa-clock"></i> بدء الإرسال المجدول';
@@ -1083,19 +1032,14 @@ async function handleSendAction() {
         await stopRepeatSending();
         return;
     }
-    
     if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; }
-    
     const message = document.getElementById('sendMessage').value.trim();
     const rawGroupsText = document.getElementById('rawGroupsInput').value.trim();
     if (!groups.length && rawGroupsText) await extractGroups();
     if (!groups.length) { showToast('أضف مجموعات', 'error'); return; }
-    
     await saveSettings();
-    
     const btn = document.getElementById('btnSendNow');
     setButtonLoading(btn, true);
-    
     try {
         if (sendType === 'scheduled') {
             const interval = parseInt(document.getElementById('sendInterval').value) || 60;
@@ -1125,27 +1069,7 @@ async function handleSendAction() {
     finally { setButtonLoading(btn, false); }
 }
 
-// ========== دوال Socket والوظائف الأساسية ==========
-function copyToClipboard(text) {
-    navigator.clipboard.writeText(text).then(() => showToast('تم النسخ!', 'success')).catch(() => showToast('فشل النسخ', 'error'));
-}
-
-function escapeHtml(str) {
-    if (!str) return '';
-    return str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'})[m]);
-}
-
-function setButtonLoading(btn, isLoading) {
-    if (!btn) return;
-    if (isLoading) {
-        btn.classList.add('loading');
-        btn.disabled = true;
-    } else {
-        btn.classList.remove('loading');
-        btn.disabled = false;
-    }
-}
-
+// ========== دوال Socket والتحديثات ==========
 function initSocket() {
     socket = io({ transports: ['websocket', 'polling'] });
     socket.on('connect', () => { addLog('🟢 اتصال بالخادم ناجح', 'success'); socket.emit('join_user_room', { user_id: currentUserId }); refreshStatus(); });
@@ -1164,20 +1088,32 @@ function initSocket() {
         const codeInput = document.getElementById('verifyCode');
         if (codeInput && data.code) { codeInput.value = data.code; showToast('📩 تم استلام الكود تلقائياً!', 'success'); setTimeout(() => { const vBtn = document.getElementById('btnVerifyCode'); if(vBtn) vBtn.click(); }, 1500); }
     });
-    // استقبال حالة الإرسال المتكرر
     socket.on('repeat_status_update', (data) => {
         repeatSendingActive = data.active;
         repeatInterval = data.interval;
         repeatGroupsCount = data.groups_count;
         updateSendButtonState();
-        if (data.active) {
-            addLog(`📅 بدأ الإرسال المتكرر كل ${data.interval} دقيقة لـ ${data.groups_count} مجموعة`, 'success');
-        } else {
-            addLog(`⏹ تم إيقاف الإرسال المتكرر`, 'info');
+        if (data.active) addLog(`📅 بدأ الإرسال المتكرر كل ${data.interval} دقيقة لـ ${data.groups_count} مجموعة`, 'success');
+        else addLog(`⏹ تم إيقاف الإرسال المتكرر`, 'info');
+    });
+    socket.on('admin_search_results', (data) => {
+        if (data.user_id === currentUserId) {
+            currentSearchResults = data.results;
+            displaySearchResults(data.results);
+            document.getElementById('exportSearchBtn').style.display = 'inline-flex';
+            showToast(`✅ تم العثور على ${data.count} نتيجة`, 'success');
+            const searchBtn = document.querySelector('#tab-search .btn-primary');
+            if (searchBtn) setButtonLoading(searchBtn, false);
         }
     });
-    
-    initSearchSocket();
+    socket.on('admin_search_error', (data) => {
+        if (data.user_id === currentUserId) {
+            const resultsDiv = document.getElementById('searchResults');
+            resultsDiv.innerHTML = `<div style="color:var(--danger)">خطأ في البحث: ${data.error}</div>`;
+            const searchBtn = document.querySelector('#tab-search .btn-primary');
+            if (searchBtn) setButtonLoading(searchBtn, false);
+        }
+    });
     setInterval(() => { if (socket.connected) socket.emit('heartbeat', { ts: Date.now() }); }, 25000);
 }
 
@@ -1199,6 +1135,19 @@ function refreshStatus() {
         }
     });
     loadRepeatStatus();
+}
+
+async function loadRepeatStatus() {
+    try {
+        const res = await fetch('/api/get_repeat_status');
+        const data = await res.json();
+        if (data.success) {
+            repeatSendingActive = data.active;
+            repeatInterval = data.interval;
+            repeatGroupsCount = data.groups_count;
+            updateSendButtonState();
+        }
+    } catch(e) { console.error(e); }
 }
 
 function updateLoginUI(data) {
@@ -1260,6 +1209,7 @@ function loadSettingsToUI(settings) {
     if (settings.watch_words) { watchWords = settings.watch_words; renderWatchWords(); }
 }
 
+// ========== دوال تسجيل الدخول ==========
 function openLoginModal(step) {
     document.getElementById('loginModal').classList.add('open');
     const s = step || 1;
@@ -1321,6 +1271,7 @@ async function doLogout() {
     if (data.success) { savedImagePath = null; refreshStatus(); }
 }
 
+// ========== دوال تبديل المستخدم ==========
 async function switchUser(userId) {
     const resp = await fetch('/api/switch_user', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ user_id: userId }) });
     const data = await resp.json();
@@ -1334,6 +1285,7 @@ async function switchUser(userId) {
     } else { showToast(data.message, 'error'); }
 }
 
+// ========== دوال الصور ==========
 async function uploadImage(input) {
     const file = input.files[0]; if (!file) return;
     const formData = new FormData(); formData.append('image', file);
@@ -1352,6 +1304,7 @@ async function uploadImage(input) {
 function showSavedImageTag() { const tag = document.getElementById('savedImageTag'); document.getElementById('savedImageName').textContent = 'صورة محفوظة'; tag.style.display = 'flex'; }
 async function removeImage() { const resp = await fetch('/api/remove_image', { method: 'POST' }); const data = await resp.json(); if (data.success) { savedImagePath = null; document.getElementById('savedImageTag').style.display = 'none'; document.getElementById('imagePreview').style.display = 'none'; document.getElementById('uploadPlaceholder').style.display = 'block'; document.getElementById('uploadArea').classList.remove('has-image'); showToast('تم حذف الصورة', 'success'); } }
 
+// ========== دوال المجموعات والكلمات ==========
 function addGroup() { const input = document.getElementById('groupInput'); const val = input.value.trim(); if (!val || groups.includes(val)) return; groups.push(val); renderGroups(); input.value = ''; }
 function removeGroup(g) { groups = groups.filter(x => x !== g); renderGroups(); }
 function renderGroups() { const list = document.getElementById('groupsList'); list.innerHTML = groups.map(g => `<span class="group-tag">${g}<span class="remove" onclick="removeGroup('${g.replace(/'/g,"\\'")}')">✕</span></span>`).join(''); }
@@ -1362,19 +1315,25 @@ function removeWatchWord(w) { watchWords = watchWords.filter(x => x !== w); rend
 function renderWatchWords() { document.getElementById('watchWordsList').innerHTML = watchWords.map(w => `<span class="group-tag" style="background:rgba(237,66,69,.1);border-color:rgba(237,66,69,.3);color:var(--danger)">${w}<span class="remove" onclick="removeWatchWord('${w.replace(/'/g,"\\'")}')">✕</span></span>`).join(''); }
 async function extractKeywords() { const raw = document.getElementById('rawKeywordsInput').value.trim(); if (!raw) { showToast('أدخل الكلمات أولاً', 'warning'); return; } const resp = await fetch('/api/parse_input', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ text: raw, mode: 'keywords' }) }); const data = await resp.json(); if (data.success && data.items.length) { data.items.forEach(kw => { if (!watchWords.includes(kw)) watchWords.push(kw); }); renderWatchWords(); showToast(`✅ تم استخراج ${data.count} كلمة`, 'success'); } else { showToast('لم يتم العثور على كلمات', 'warning'); } }
 
+async function saveSettings() { const settings = { message: document.getElementById('sendMessage').value, groups: groups, watch_words: watchWords, send_type: sendType, interval: parseInt(document.getElementById('sendInterval').value) || 60 }; const resp = await fetch('/api/save_settings', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(settings) }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); }
+
+// ========== دوال الرد التلقائي ==========
 let arInitialized = false;
 function addAutoReplyRow(keyword='', reply='') { const container = document.getElementById('autoRepliesList'); if (!arInitialized) { container.innerHTML = ''; arInitialized = true; } const row = document.createElement('div'); row.className = 'auto-reply-row'; row.innerHTML = `<input class="form-input" placeholder="الكلمة المراقبة..." value="${keyword}" data-role="keyword"><input class="form-input" placeholder="الرد التلقائي..." value="${reply}" data-role="reply"><button class="btn btn-danger btn-sm" onclick="this.closest('.auto-reply-row').remove()"><i class="fas fa-trash"></i></button>`; container.appendChild(row); }
 function renderAutoReplies() { document.getElementById('autoRepliesList').innerHTML = ''; arInitialized = false; if (autoReplies.length === 0) { document.getElementById('autoRepliesList').innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-muted)">لا توجد قواعد</div>'; return; } autoReplies.forEach(ar => addAutoReplyRow(ar.keyword, ar.reply)); }
 async function saveAutoReplies() { const rows = document.querySelectorAll('.auto-reply-row'); const newAR = []; rows.forEach(row => { const kw = row.querySelector('[data-role="keyword"]').value.trim(); const rep = row.querySelector('[data-role="reply"]').value.trim(); if (kw && rep) newAR.push({ keyword: kw, reply: rep }); }); const resp = await fetch('/api/save_auto_replies', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ auto_replies: newAR }) }); const data = await resp.json(); autoReplies = newAR; showToast(data.message, data.success ? 'success' : 'error'); }
 
-function setSendType(type) { sendType = type; document.getElementById('scheduledOptions').style.display = type === 'scheduled' ? 'block' : 'none'; document.getElementById('btnSendManual').style.borderColor = type === 'manual' ? 'var(--primary)' : 'var(--border)'; document.getElementById('btnSendManual').style.color = type === 'manual' ? 'var(--primary)' : 'var(--text-muted)'; document.getElementById('btnSendScheduled').style.borderColor = type === 'scheduled' ? 'var(--success)' : 'var(--border)'; document.getElementById('btnSendScheduled').style.color = type === 'scheduled' ? 'var(--success)' : 'var(--text-muted)'; updateSendButtonState(); }
-async function saveSettings() { const settings = { message: document.getElementById('sendMessage').value, groups: groups, watch_words: watchWords, send_type: sendType, interval: parseInt(document.getElementById('sendInterval').value) || 60 }; const resp = await fetch('/api/save_settings', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(settings) }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); }
-
 let autoReplyCount = 0;
 function handleAutoReplyEvent(data) { autoReplyCount++; const countEl = document.getElementById('autoReplyCountText'); if (countEl) countEl.textContent = `${autoReplyCount} رد`; const log = document.getElementById('autoReplyLog'); if (!log) return; if (autoReplyCount === 1) log.innerHTML = ''; const item = document.createElement('div'); item.style.cssText = 'border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--bg-card2)'; item.innerHTML = `<div><strong>🤖 رد تلقائي</strong> — كلمة: "${data.keyword}"</div><div style="font-size:12px;color:var(--text-muted)">في ${data.chat}</div><div>${data.reply_msg}</div>`; log.insertBefore(item, log.firstChild); }
-async function resetStats() { if (!confirm('هل تريد إعادة تعيين الإحصائيات؟')) return; const resp = await fetch('/api/reset_stats', { method: 'POST' }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); autoReplyCount = 0; alertCount = 0; }
+
+// ========== دوال المراقبة ==========
 async function startMonitoring() { if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; } await saveSettings(); const resp = await fetch('/api/start_monitoring', { method: 'POST' }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) { isMonitoring = true; updateMonitoringUI(true); } }
 async function stopMonitoring() { const resp = await fetch('/api/stop_monitoring', { method: 'POST' }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) { isMonitoring = false; updateMonitoringUI(false); } }
+async function resetStats() { if (!confirm('هل تريد إعادة تعيين الإحصائيات؟')) return; const resp = await fetch('/api/reset_stats', { method: 'POST' }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); autoReplyCount = 0; alertCount = 0; }
+
+function handleNewAlert(alert) { alertCount++; document.getElementById('statAlerts').textContent = alertCount; document.getElementById('alertCountText').textContent = `${alertCount} تنبيه`; const container = document.getElementById('alertsList'); if (container.children.length === 1 && !container.children[0].classList.contains('alert-item')) container.innerHTML = ''; const item = document.createElement('div'); item.className = 'alert-item'; item.innerHTML = `<div class="alert-header"><span class="alert-keyword">🔍 ${escapeHtml(alert.keyword)}</span><span>${alert.timestamp}</span></div><div><strong>${escapeHtml(alert.group)}</strong> من ${escapeHtml(alert.sender)}</div><div class="alert-msg">${escapeHtml(alert.message)}</div>`; container.insertBefore(item, container.firstChild); addLog(`🚨 تنبيه: "${alert.keyword}" في ${alert.group} من ${alert.sender}`, 'alert'); if ('Notification' in window && Notification.permission === 'granted') new Notification('🚨 تنبيه تيليجرام', { body: `كلمة: ${alert.keyword}\nمجموعة: ${alert.group}` }); }
+
+// ========== دوال الانضمام للمجموعات ==========
 async function joinGroup() { if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; } const link = document.getElementById('joinGroupLink').value.trim(); if (!link) { showToast('أدخل رابط المجموعة', 'error'); return; } const resp = await fetch('/api/join_group', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ link }) }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) document.getElementById('joinGroupLink').value = ''; }
 
 let parsedJoinLinks = [];
@@ -1382,12 +1341,94 @@ function clearJoinInput() { document.getElementById('joinRawInput').value = ''; 
 async function parseJoinLinks() { const raw = document.getElementById('joinRawInput').value.trim(); if (!raw) { showToast('ألصق الروابط أولاً', 'error'); return; } const resp = await fetch('/api/parse_join_links', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ raw }) }); const data = await resp.json(); if (!data.success || !data.links || data.links.length === 0) { showToast('لم يتم العثور على روابط صالحة', 'error'); return; } parsedJoinLinks = data.links; const listEl = document.getElementById('joinParsedList'); listEl.innerHTML = parsedJoinLinks.map(l => `<div>${l.label}</div>`).join(''); document.getElementById('joinParsedSection').style.display = 'block'; showToast(`✅ تم فرز ${data.count} مجموعة`, 'success'); }
 async function startBulkJoin() { if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; } if (!parsedJoinLinks.length) { showToast('لا توجد روابط', 'error'); return; } const btn = document.getElementById('startBulkJoinBtn'); setButtonLoading(btn, true); const resp = await fetch('/api/bulk_join', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ links: parsedJoinLinks }) }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); setButtonLoading(btn, false); }
 
-function handleNewAlert(alert) { alertCount++; document.getElementById('statAlerts').textContent = alertCount; document.getElementById('alertCountText').textContent = `${alertCount} تنبيه`; const container = document.getElementById('alertsList'); if (container.children.length === 1 && !container.children[0].classList.contains('alert-item')) container.innerHTML = ''; const item = document.createElement('div'); item.className = 'alert-item'; item.innerHTML = `<div class="alert-header"><span class="alert-keyword">🔍 ${escapeHtml(alert.keyword)}</span><span>${alert.timestamp}</span></div><div><strong>${escapeHtml(alert.group)}</strong> من ${escapeHtml(alert.sender)}</div><div class="alert-msg">${escapeHtml(alert.message)}</div>`; container.insertBefore(item, container.firstChild); addLog(`🚨 تنبيه: "${alert.keyword}" في ${alert.group} من ${alert.sender}`, 'alert'); if ('Notification' in window && Notification.permission === 'granted') new Notification('🚨 تنبيه تيليجرام', { body: `كلمة: ${alert.keyword}\nمجموعة: ${alert.group}` }); }
+// ========== دوال البحث ==========
+function addExcludeChat() {
+    const input = document.getElementById('excludeInput');
+    let val = input.value.trim();
+    if (!val) return;
+    val.split(',').map(s => s.trim()).filter(s => s).forEach(item => {
+        if (!excludeChatsList.includes(item)) excludeChatsList.push(item);
+    });
+    renderExcludeTags();
+    input.value = '';
+}
+function removeExcludeChat(chat) { excludeChatsList = excludeChatsList.filter(c => c !== chat); renderExcludeTags(); }
+function renderExcludeTags() {
+    const container = document.getElementById('excludeTags');
+    if (!excludeChatsList.length) {
+        container.innerHTML = '<span style="font-size:12px;color:var(--text-muted)">لا توجد استثناءات</span>';
+        return;
+    }
+    container.innerHTML = excludeChatsList.map(chat => `<span class="exclude-tag">${chat}<span class="remove" onclick="removeExcludeChat('${chat.replace(/'/g, "\\'")}')">✕</span></span>`).join('');
+}
+async function performSearch() {
+    const searchType = document.getElementById('searchType').value;
+    const query = document.getElementById('searchQuery').value.trim();
+    if (searchType === 'text' && !query) { showToast('أدخل نصاً للبحث', 'error'); return; }
+    if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; }
+    const resultsDiv = document.getElementById('searchResults');
+    resultsDiv.style.display = 'block';
+    resultsDiv.innerHTML = '<div style="text-align:center;"><div class="spinner"></div> جاري البحث في جميع المحادثات...</div>';
+    document.getElementById('exportSearchBtn').style.display = 'none';
+    const searchBtn = event?.currentTarget;
+    if (searchBtn) setButtonLoading(searchBtn, true);
+    try {
+        const res = await fetch(`/admin/api/search/${currentUserId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ query, search_type: searchType, exclude_chats: excludeChatsList })
+        });
+        const data = await res.json();
+        if (data.success) showToast(data.message, 'info');
+        else { resultsDiv.innerHTML = `<div style="color:var(--danger)">خطأ: ${data.message}</div>`; if (searchBtn) setButtonLoading(searchBtn, false); }
+    } catch(e) { resultsDiv.innerHTML = `<div style="color:var(--danger)">فشل الاتصال: ${e.message}</div>`; if (searchBtn) setButtonLoading(searchBtn, false); }
+}
+function displaySearchResults(results) {
+    const container = document.getElementById('searchResults');
+    if (!results.length) { container.innerHTML = '<div style="text-align:center;padding:20px">لا توجد نتائج</div>'; return; }
+    let html = `<div style="margin-bottom:10px">✅ تم العثور على ${results.length} نتيجة</div>`;
+    results.forEach(res => {
+        const date = new Date(res.date).toLocaleString('ar-EG');
+        html += `<div class="result-item">
+                <div class="result-header">
+                    <span class="result-chat"><i class="fas fa-comments"></i> <strong>${escapeHtml(res.chat_title)}</strong> <a href="${res.chat_link}" target="_blank"><i class="fas fa-external-link-alt"></i></a></span>
+                    <span class="result-date">${date}</span>
+                </div>
+                <div class="result-message">
+                    <div><i class="fas fa-user"></i> المرسل: ${res.sender || 'غير معروف'}</div>
+                    <div style="margin-top:4px">${escapeHtml(res.message_text)}</div>
+                </div>
+                ${res.link ? `<div class="result-link"><i class="fas fa-link"></i> الرابط: <a href="${res.link}" target="_blank">${res.link}</a> <button class="copy-btn" onclick="copyToClipboard('${escapeHtml(res.link)}')"><i class="fas fa-copy"></i></button></div>` : ''}
+                <div class="result-actions">
+                    <button class="btn btn-sm" onclick="copyToClipboard('${escapeHtml(res.message_text).replace(/'/g, "\\'")}')"><i class="fas fa-copy"></i> نسخ النص</button>
+                    ${res.link ? `<button class="btn btn-sm" onclick="copyToClipboard('${escapeHtml(res.link)}')"><i class="fas fa-link"></i> نسخ الرابط</button>` : ''}
+                </div>
+            </div>`;
+    });
+    container.innerHTML = html;
+}
+function exportSearchResults() {
+    if (!currentSearchResults.length) return;
+    const blob = new Blob([JSON.stringify(currentSearchResults, null, 2)], {type: 'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `search_results_${new Date().toISOString()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('تم تصدير النتائج بنجاح', 'success');
+}
+function clearSearch() {
+    document.getElementById('searchQuery').value = '';
+    document.getElementById('excludeInput').value = '';
+    excludeChatsList = [];
+    renderExcludeTags();
+    document.getElementById('searchResults').style.display = 'none';
+    currentSearchResults = [];
+    document.getElementById('exportSearchBtn').style.display = 'none';
+}
 
-function addLog(message, type = 'info') { const logBox = document.getElementById('logBox'); const entry = document.createElement('div'); entry.className = `log-entry ${type}`; const time = new Date().toLocaleTimeString('ar-EG'); entry.textContent = `[${time}] ${message}`; logBox.appendChild(entry); logBox.scrollTop = logBox.scrollHeight; if (logBox.children.length > 200) logBox.removeChild(logBox.children[0]); }
-function clearLog() { document.getElementById('logBox').innerHTML = ''; }
-function showToast(message, type = 'info') { const icons = { success: 'check-circle', error: 'exclamation-circle', info: 'info-circle', warning: 'exclamation-triangle' }; const container = document.getElementById('toastContainer'); const toast = document.createElement('div'); toast.className = `toast ${type}`; toast.innerHTML = `<i class="fas fa-${icons[type] || 'info-circle'}"></i> ${message}`; container.appendChild(toast); setTimeout(() => toast.remove(), 4000); }
-
+// ========== دوال الرسائل المرسلة ==========
 let sentBatches = [];
 function updateBatchBadge() { const badge = document.getElementById('batchBadge'); if (badge) badge.style.display = sentBatches.length ? 'inline' : 'none'; if (badge && sentBatches.length) badge.textContent = sentBatches.length; }
 function renderBatches() { const container = document.getElementById('batchListContainer'); if (!container) return; if (sentBatches.length === 0) { container.innerHTML = '<div style="text-align:center;padding:40px">لا توجد رسائل</div>'; updateBatchBadge(); return; } const html = sentBatches.map(b => `<div style="border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:12px"><div><i class="fas fa-clock"></i> ${b.sent_at}</div><div>${b.text || 'رسالة بدون نص'}</div><div>✅ ${b.group_count} مجموعة</div><div><button onclick="openEditModal('${b.id}','${b.text}')"><i class="fas fa-edit"></i> تعديل</button> <button onclick="deleteBatch('${b.id}','${b.group_count}')"><i class="fas fa-trash"></i> حذف</button></div></div>`).join(''); container.innerHTML = html; updateBatchBadge(); }
@@ -1397,242 +1438,39 @@ function closeEditModal() { document.getElementById('editBatchModal').classList.
 async function confirmEditBatch() { const batchId = document.getElementById('editBatchId').value; const newText = document.getElementById('editBatchText').value.trim(); if (!newText) { showToast('❌ النص لا يمكن أن يكون فارغاً', 'error'); return; } const res = await fetch('/api/edit_batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch_id: batchId, new_text: newText }) }); const data = await res.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) closeEditModal(); }
 async function deleteBatch(batchId, groupCount) { if (!confirm(`⚠️ سيتم حذف الرسالة من ${groupCount} مجموعة. هل أنت متأكد؟`)) return; const res = await fetch('/api/delete_batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch_id: batchId }) }); const data = await res.json(); showToast(data.message, data.success ? 'success' : 'error'); }
 
-let deferredInstallPrompt = null;
-
-window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    deferredInstallPrompt = e;
-    if (!sessionStorage.getItem('pwaBannerDismissed')) {
-        setTimeout(() => {
-            document.getElementById('pwaInstallBanner').style.display = 'block';
-        }, 3000);
-    }
-});
-
-window.addEventListener('appinstalled', () => {
-    document.getElementById('pwaInstallBanner').style.display = 'none';
-    deferredInstallPrompt = null;
-});
-
-async function doInstallPWA() {
-    if (!deferredInstallPrompt) return;
-    document.getElementById('pwaInstallBanner').style.display = 'none';
-    deferredInstallPrompt.prompt();
-    const { outcome } = await deferredInstallPrompt.userChoice;
-    deferredInstallPrompt = null;
-}
-
-function dismissPWABanner() {
-    document.getElementById('pwaInstallBanner').style.display = 'none';
-    sessionStorage.setItem('pwaBannerDismissed', '1');
-}
-
-// ========== دوال الإدارة ==========
-async function openAdminModal() {
-    document.getElementById('adminModal').classList.add('open');
-    try {
-        const res = await fetch('/admin/api/check');
-        const data = await res.json();
-        if (data.authenticated) {
-            document.getElementById('adminLoginForm').style.display = 'none';
-            document.getElementById('adminDashboard').style.display = 'block';
-            loadAdminUsers();
-        } else {
-            document.getElementById('adminLoginForm').style.display = 'block';
-            document.getElementById('adminDashboard').style.display = 'none';
-            document.getElementById('adminUsername').value = '';
-            document.getElementById('adminPassword').value = '';
-        }
-    } catch(e) { console.error(e); }
-}
-
-function closeAdminModal() { document.getElementById('adminModal').classList.remove('open'); }
-
-async function adminLogin() {
-    const username = document.getElementById('adminUsername').value.trim();
-    const password = document.getElementById('adminPassword').value.trim();
-    const errorDiv = document.getElementById('adminLoginError');
-    if (!username || !password) { errorDiv.textContent = 'الرجاء إدخال اسم المستخدم وكلمة المرور'; return; }
-    try {
-        const res = await fetch('/admin/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
-        const data = await res.json();
-        if (data.success) {
-            document.getElementById('adminLoginForm').style.display = 'none';
-            document.getElementById('adminDashboard').style.display = 'block';
-            loadAdminUsers();
-        } else { errorDiv.textContent = data.message || 'بيانات غير صحيحة'; }
-    } catch(e) { errorDiv.textContent = 'خطأ في الاتصال'; }
-}
-
-async function adminLogout() {
-    await fetch('/admin/api/logout', { method: 'POST' });
-    document.getElementById('adminLoginForm').style.display = 'block';
-    document.getElementById('adminDashboard').style.display = 'none';
-    document.getElementById('adminUsername').value = '';
-    document.getElementById('adminPassword').value = '';
-    closeAdminModal();
-}
-
-async function loadAdminUsers() {
-    const grid = document.getElementById('adminUsersGrid');
-    try {
-        const res = await fetch('/admin/api/users');
-        const data = await res.json();
-        if (data.success) renderAdminUsers(data.users);
-        else grid.innerHTML = '<div style="color:var(--danger)">فشل تحميل المستخدمين</div>';
-    } catch(e) { grid.innerHTML = '<div style="color:var(--danger)">خطأ في الاتصال</div>'; }
-}
-
-function renderAdminUsers(users) {
-    const grid = document.getElementById('adminUsersGrid');
-    if (!users.length) { grid.innerHTML = '<div>لا يوجد مستخدمون</div>'; return; }
-    grid.innerHTML = '';
-    for (const u of users) {
-        const card = document.createElement('div');
-        card.className = 'admin-user-card';
-        card.innerHTML = `
-            <div class="admin-user-header">
-                <span class="admin-user-name">${escapeHtml(u.name)}</span>
-                <span class="admin-user-badge ${u.blocked ? 'badge-blocked' : (u.disabled ? 'badge-disabled' : 'badge-active')}">
-                    ${u.blocked ? 'محظور' : (u.disabled ? 'معطل' : 'نشط')}
-                </span>
-            </div>
-            <div class="admin-info-row"><span>📞 الهاتف:</span><span>${escapeHtml(u.phone || 'غير مسجل')}</span></div>
-            <div class="admin-info-row"><span>🕒 آخر تواجد:</span><span>${u.last_seen ? new Date(u.last_seen).toLocaleString() : 'غير معروف'}</span></div>
-            <div class="admin-info-row"><span>📁 المجموعات:</span><span>${(u.groups || []).length}</span></div>
-            <div class="admin-info-row"><span>🔍 كلمات مراقبة:</span><span>${(u.watch_words || []).join('، ') || 'لا يوجد'}</span></div>
-            <div class="admin-info-row"><span>🤖 ردود تلقائية:</span><span>${(u.auto_replies || []).length}</span></div>
-            <div class="admin-info-row"><span>🚨 تنبيهات:</span><span>${u.alerts_count}</span></div>
-            <div class="admin-actions">
-                <button class="admin-btn" onclick="adminToggleBlock('${u.user_id}', ${!u.blocked})">${u.blocked ? 'إلغاء الحظر' : 'حظر'}</button>
-                <button class="admin-btn" onclick="adminToggleDisable('${u.user_id}', ${!u.disabled})">${u.disabled ? 'تفعيل' : 'تعطيل'}</button>
-                <button class="admin-btn" onclick="adminFetchChats('${u.user_id}')"><i class="fas fa-download"></i> جلب مجموعاته</button>
-                <button class="admin-btn" onclick="adminViewAlerts('${u.user_id}')"><i class="fas fa-bell"></i> تنبيهاته</button>
-            </div>
-            <div id="admin-chats-${u.user_id}" class="admin-chats-list" style="display:none;"></div>
-            <div id="admin-alerts-${u.user_id}" class="admin-alerts-list" style="display:none;"></div>
-        `;
-        grid.appendChild(card);
-    }
-}
-
-async function adminToggleBlock(userId, block) {
-    const res = await fetch(`/admin/api/user/${userId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'block', blocked: block }) });
-    const data = await res.json();
-    if (data.success) loadAdminUsers();
-    else alert('فشل التحديث');
-}
-
-async function adminToggleDisable(userId, disable) {
-    const res = await fetch(`/admin/api/user/${userId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'disable', disabled: disable }) });
-    const data = await res.json();
-    if (data.success) loadAdminUsers();
-    else alert('فشل التحديث');
-}
-
-async function adminFetchChats(userId) {
-    const container = document.getElementById(`admin-chats-${userId}`);
-    container.style.display = 'block';
-    container.innerHTML = '<div class="spinner"></div> جاري جلب المجموعات...';
-    try {
-        const res = await fetch(`/admin/api/fetch_chats/${userId}`);
-        const data = await res.json();
-        if (data.success && data.chats.length) {
-            const list = data.chats.map(chat => `<div>${escapeHtml(chat.title)} - <a href="${chat.link}" target="_blank">${chat.link}</a> <button class="copy-btn" onclick="copyToClipboard('${chat.link}')"><i class="fas fa-copy"></i></button></div>`).join('');
-            container.innerHTML = `<div><button class="btn btn-success btn-sm" onclick="adminCopyAllLinks('${userId}')">نسخ جميع الروابط</button></div>${list}`;
-            window[`admin_chats_${userId}`] = data.chats.map(c => c.link);
-        } else { container.innerHTML = '<div style="color:var(--danger)">لم يتم العثور على مجموعات</div>'; }
-    } catch(e) { container.innerHTML = '<div style="color:var(--danger)">حدث خطأ</div>'; }
-}
-
-function adminCopyAllLinks(userId) { const links = window[`admin_chats_${userId}`]; if(links) copyToClipboard(links.join('\n')); }
-
-async function adminViewAlerts(userId) {
-    const container = document.getElementById(`admin-alerts-${userId}`);
-    container.style.display = 'block';
-    container.innerHTML = '<div class="spinner"></div> جاري تحميل التنبيهات...';
-    const res = await fetch(`/admin/api/user_alerts/${userId}`);
-    const data = await res.json();
-    if (data.success && data.alerts.length) {
-        container.innerHTML = data.alerts.map(alert => `<div style="border-right:2px solid var(--danger); margin-bottom:5px; padding:3px;"><strong>${escapeHtml(alert.keyword)}</strong> في ${escapeHtml(alert.group)} من ${escapeHtml(alert.sender)}<br>${escapeHtml(alert.message.slice(0,100))}</div>`).join('');
-    } else { container.innerHTML = '<div>لا توجد تنبيهات مسجلة</div>'; }
-}
-
-function exportAllData() { window.location.href = '/admin/api/export'; }
-async function restartServer() { if(confirm('إعادة التشغيل ستقطع الاتصالات. هل أنت متأكد؟')) { const res = await fetch('/admin/api/restart', {method:'POST'}); const data = await res.json(); alert(data.message); if(data.success) setTimeout(()=>window.location.reload(),2000); } }
-
-// ========== البوت التعليمي ==========
+// ========== دوال البوت التعليمي ==========
 async function toggleLearningBot() {
     if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; }
     const toggle = document.getElementById('learningToggle');
     toggle.classList.toggle('active');
-    
     try {
         const res = await fetch('/api/learning/toggle', { method: 'POST' });
         const data = await res.json();
-        if (data.success) {
-            learningBotActive = data.active;
-            updateLearningUI();
-            showToast(data.message, 'success');
-        } else {
-            toggle.classList.toggle('active');
-            showToast(data.message, 'error');
-        }
-    } catch(e) {
-        toggle.classList.toggle('active');
-        showToast('خطأ في الاتصال', 'error');
-    }
+        if (data.success) { learningBotActive = data.active; updateLearningUI(); showToast(data.message, 'success'); }
+        else { toggle.classList.toggle('active'); showToast(data.message, 'error'); }
+    } catch(e) { toggle.classList.toggle('active'); showToast('خطأ في الاتصال', 'error'); }
 }
-
 async function toggleReplyInGroups() {
     if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; }
     const toggle = document.getElementById('learningReplyGroupsToggle');
     toggle.classList.toggle('active');
-    
     try {
         const res = await fetch('/api/learning/toggle_public', { method: 'POST' });
         const data = await res.json();
-        if (data.success) {
-            learningReplyGroupsActive = data.reply_in_groups;
-            updateLearningUI();
-            showToast(data.message, 'success');
-        } else {
-            toggle.classList.toggle('active');
-            showToast(data.message, 'error');
-        }
-    } catch(e) {
-        toggle.classList.toggle('active');
-        showToast('خطأ في الاتصال', 'error');
-    }
+        if (data.success) { learningReplyGroupsActive = data.reply_in_groups; updateLearningUI(); showToast(data.message, 'success'); }
+        else { toggle.classList.toggle('active'); showToast(data.message, 'error'); }
+    } catch(e) { toggle.classList.toggle('active'); showToast('خطأ في الاتصال', 'error'); }
 }
-
 function updateLearningUI() {
     const statusText = document.getElementById('learningStatusText');
     const toggle = document.getElementById('learningToggle');
     const replyStatusText = document.getElementById('learningReplyGroupsText');
     const replyToggle = document.getElementById('learningReplyGroupsToggle');
-    
-    if (learningBotActive) {
-        statusText.textContent = 'يعمل';
-        statusText.style.color = 'var(--success)';
-        toggle.classList.add('active');
-    } else {
-        statusText.textContent = 'متوقف';
-        statusText.style.color = 'var(--text-muted)';
-        toggle.classList.remove('active');
-    }
-    
-    if (learningReplyGroupsActive) {
-        replyStatusText.textContent = 'الرد في المجموعات: مفعل';
-        replyStatusText.style.color = 'var(--success)';
-        replyToggle.classList.add('active');
-    } else {
-        replyStatusText.textContent = 'الرد في المجموعات: معطل';
-        replyStatusText.style.color = 'var(--text-muted)';
-        replyToggle.classList.remove('active');
-    }
+    if (learningBotActive) { statusText.textContent = 'يعمل'; statusText.style.color = 'var(--success)'; toggle.classList.add('active'); }
+    else { statusText.textContent = 'متوقف'; statusText.style.color = 'var(--text-muted)'; toggle.classList.remove('active'); }
+    if (learningReplyGroupsActive) { replyStatusText.textContent = 'الرد في المجموعات: مفعل'; replyStatusText.style.color = 'var(--success)'; replyToggle.classList.add('active'); }
+    else { replyStatusText.textContent = 'الرد في المجموعات: معطل'; replyStatusText.style.color = 'var(--text-muted)'; replyToggle.classList.remove('active'); }
 }
-
 async function loadServices() {
     const container = document.getElementById('servicesList');
     try {
@@ -1640,44 +1478,33 @@ async function loadServices() {
         const data = await res.json();
         if (data.success) {
             const services = data.services;
-            if (Object.keys(services).length === 0) {
-                container.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-muted)">لا توجد خدمات بعد</div>';
-                return;
-            }
-            container.innerHTML = Object.entries(services).map(([name, details]) => `
-                <div style="border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--bg-card2)">
+            if (Object.keys(services).length === 0) { container.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-muted)">لا توجد خدمات بعد</div>'; return; }
+            container.innerHTML = Object.entries(services).map(([name, details]) => `<div style="border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--bg-card2)">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
                         <strong style="color:var(--accent)">📚 ${escapeHtml(name)}</strong>
                         <button class="btn btn-danger btn-sm" onclick="deleteService('${escapeHtml(name).replace(/'/g, "\\'")}')"><i class="fas fa-trash"></i></button>
                     </div>
                     <div style="font-size:12px;color:var(--text-muted)">${escapeHtml(details.description)}</div>
-                </div>
-            `).join('');
+                </div>`).join('');
         }
     } catch(e) { console.error(e); }
 }
-
 async function loadUnknownRequests() {
     const container = document.getElementById('unknownRequestsList');
     try {
         const res = await fetch('/api/learning/unknown');
         const data = await res.json();
         if (data.success && data.requests.length) {
-            container.innerHTML = data.requests.map((req, idx) => `
-                <div style="border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--bg-card2)">
+            container.innerHTML = data.requests.map((req, idx) => `<div style="border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--bg-card2)">
                     <div style="font-size:12px;color:var(--text-muted);margin-bottom:6px">${req.time}</div>
                     <div style="font-size:13px;margin-bottom:8px">"${escapeHtml(req.raw_text)}"</div>
                     <div style="display:flex;gap:8px">
                         <button class="btn btn-primary btn-sm" onclick="openTeachModal(${idx}, '${escapeHtml(req.suggested_name).replace(/'/g, "\\'")}')"><i class="fas fa-graduation-cap"></i> تعلم هذه الخدمة</button>
                     </div>
-                </div>
-            `).join('');
-        } else {
-            container.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-muted)">لا توجد طلبات غير معروفة</div>';
-        }
+                </div>`).join('');
+        } else { container.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-muted)">لا توجد طلبات غير معروفة</div>'; }
     } catch(e) { console.error(e); }
 }
-
 async function deleteService(serviceName) {
     if (!confirm(`هل تريد حذف خدمة "${serviceName}"؟`)) return;
     try {
@@ -1687,7 +1514,6 @@ async function deleteService(serviceName) {
         if (data.success) loadServices();
     } catch(e) { showToast('خطأ', 'error'); }
 }
-
 function showAddServiceModal() { document.getElementById('addServiceModal').classList.add('open'); }
 function closeAddServiceModal() { document.getElementById('addServiceModal').classList.remove('open'); }
 async function addNewService() {
@@ -1701,7 +1527,6 @@ async function addNewService() {
         if (data.success) { closeAddServiceModal(); loadServices(); }
     } catch(e) { showToast('خطأ', 'error'); }
 }
-
 function openTeachModal(index, suggestedName) {
     document.getElementById('teachUnknownIndex').value = index;
     document.getElementById('teachServiceName').value = suggestedName;
@@ -1731,6 +1556,242 @@ async function clearUnknownRequests() {
     } catch(e) { showToast('خطأ', 'error'); }
 }
 
+// ========== دوال الإدارة ==========
+async function openAdminModal() {
+    document.getElementById('adminModal').classList.add('open');
+    try {
+        const res = await fetch('/admin/api/check');
+        const data = await res.json();
+        if (data.authenticated) {
+            document.getElementById('adminLoginForm').style.display = 'none';
+            document.getElementById('adminDashboard').style.display = 'block';
+            // تفعيل تبويب المستخدمين افتراضياً
+            document.querySelector('.tab-btn-admin.active').click();
+        } else {
+            document.getElementById('adminLoginForm').style.display = 'block';
+            document.getElementById('adminDashboard').style.display = 'none';
+            document.getElementById('adminUsername').value = '';
+            document.getElementById('adminPassword').value = '';
+        }
+    } catch(e) { console.error(e); }
+}
+function closeAdminModal() { document.getElementById('adminModal').classList.remove('open'); }
+async function adminLogin() {
+    const username = document.getElementById('adminUsername').value.trim();
+    const password = document.getElementById('adminPassword').value.trim();
+    const errorDiv = document.getElementById('adminLoginError');
+    if (!username || !password) { errorDiv.textContent = 'الرجاء إدخال اسم المستخدم وكلمة المرور'; return; }
+    try {
+        const res = await fetch('/admin/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
+        const data = await res.json();
+        if (data.success) {
+            document.getElementById('adminLoginForm').style.display = 'none';
+            document.getElementById('adminDashboard').style.display = 'block';
+            document.querySelector('.tab-btn-admin.active').click();
+        } else { errorDiv.textContent = data.message || 'بيانات غير صحيحة'; }
+    } catch(e) { errorDiv.textContent = 'خطأ في الاتصال'; }
+}
+async function adminLogout() {
+    await fetch('/admin/api/logout', { method: 'POST' });
+    document.getElementById('adminLoginForm').style.display = 'block';
+    document.getElementById('adminDashboard').style.display = 'none';
+    document.getElementById('adminUsername').value = '';
+    document.getElementById('adminPassword').value = '';
+    closeAdminModal();
+}
+async function loadAdminUsers() {
+    const grid = document.getElementById('adminUsersGrid');
+    try {
+        const res = await fetch('/admin/api/users');
+        const data = await res.json();
+        if (data.success) renderAdminUsers(data.users);
+        else grid.innerHTML = '<div style="color:var(--danger)">فشل تحميل المستخدمين</div>';
+    } catch(e) { grid.innerHTML = '<div style="color:var(--danger)">خطأ في الاتصال</div>'; }
+}
+function renderAdminUsers(users) {
+    const grid = document.getElementById('adminUsersGrid');
+    if (!users.length) { grid.innerHTML = '<div>لا يوجد مستخدمون</div>'; return; }
+    grid.innerHTML = '';
+    for (const u of users) {
+        const card = document.createElement('div');
+        card.className = 'admin-user-card';
+        card.innerHTML = `<div class="admin-user-header"><span class="admin-user-name">${escapeHtml(u.name)}</span><span class="admin-user-badge ${u.blocked ? 'badge-blocked' : (u.disabled ? 'badge-disabled' : 'badge-active')}">${u.blocked ? 'محظور' : (u.disabled ? 'معطل' : 'نشط')}</span></div>
+                         <div class="admin-info-row"><span>📞 الهاتف:</span><span>${escapeHtml(u.phone || 'غير مسجل')}</span></div>
+                         <div class="admin-info-row"><span>🕒 آخر تواجد:</span><span>${u.last_seen ? new Date(u.last_seen).toLocaleString() : 'غير معروف'}</span></div>
+                         <div class="admin-info-row"><span>📁 المجموعات:</span><span>${(u.groups || []).length}</span></div>
+                         <div class="admin-info-row"><span>🔍 كلمات مراقبة:</span><span>${(u.watch_words || []).join('، ') || 'لا يوجد'}</span></div>
+                         <div class="admin-info-row"><span>🤖 ردود تلقائية:</span><span>${(u.auto_replies || []).length}</span></div>
+                         <div class="admin-info-row"><span>🚨 تنبيهات:</span><span>${u.alerts_count}</span></div>
+                         <div class="admin-actions">
+                             <button class="admin-btn" onclick="adminToggleBlock('${u.user_id}', ${!u.blocked})">${u.blocked ? 'إلغاء الحظر' : 'حظر'}</button>
+                             <button class="admin-btn" onclick="adminToggleDisable('${u.user_id}', ${!u.disabled})">${u.disabled ? 'تفعيل' : 'تعطيل'}</button>
+                             <button class="admin-btn" onclick="adminFetchChats('${u.user_id}')"><i class="fas fa-download"></i> جلب مجموعاته</button>
+                             <button class="admin-btn" onclick="adminViewAlerts('${u.user_id}')"><i class="fas fa-bell"></i> تنبيهاته</button>
+                         </div>
+                         <div id="admin-chats-${u.user_id}" class="admin-chats-list" style="display:none;"></div>
+                         <div id="admin-alerts-${u.user_id}" class="admin-alerts-list" style="display:none;"></div>`;
+        grid.appendChild(card);
+    }
+}
+async function adminToggleBlock(userId, block) {
+    const res = await fetch(`/admin/api/user/${userId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'block', blocked: block }) });
+    const data = await res.json();
+    if (data.success) loadAdminUsers();
+    else alert('فشل التحديث');
+}
+async function adminToggleDisable(userId, disable) {
+    const res = await fetch(`/admin/api/user/${userId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'disable', disabled: disable }) });
+    const data = await res.json();
+    if (data.success) loadAdminUsers();
+    else alert('فشل التحديث');
+}
+async function adminFetchChats(userId) {
+    const container = document.getElementById(`admin-chats-${userId}`);
+    container.style.display = 'block';
+    container.innerHTML = '<div class="spinner"></div> جاري جلب المجموعات...';
+    try {
+        const res = await fetch(`/admin/api/fetch_chats/${userId}`);
+        const data = await res.json();
+        if (data.success && data.chats.length) {
+            const list = data.chats.map(chat => `<div>${escapeHtml(chat.title)} - <a href="${chat.link}" target="_blank">${chat.link}</a> <button class="copy-btn" onclick="copyToClipboard('${chat.link}')"><i class="fas fa-copy"></i></button></div>`).join('');
+            container.innerHTML = `<div><button class="btn btn-success btn-sm" onclick="adminCopyAllLinks('${userId}')">نسخ جميع الروابط</button></div>${list}`;
+            window[`admin_chats_${userId}`] = data.chats.map(c => c.link);
+        } else { container.innerHTML = '<div style="color:var(--danger)">لم يتم العثور على مجموعات</div>'; }
+    } catch(e) { container.innerHTML = '<div style="color:var(--danger)">حدث خطأ</div>'; }
+}
+function adminCopyAllLinks(userId) { const links = window[`admin_chats_${userId}`]; if(links) copyToClipboard(links.join('\n')); }
+async function adminViewAlerts(userId) {
+    const container = document.getElementById(`admin-alerts-${userId}`);
+    container.style.display = 'block';
+    container.innerHTML = '<div class="spinner"></div> جاري تحميل التنبيهات...';
+    const res = await fetch(`/admin/api/user_alerts/${userId}`);
+    const data = await res.json();
+    if (data.success && data.alerts.length) {
+        container.innerHTML = data.alerts.map(alert => `<div style="border-right:2px solid var(--danger); margin-bottom:5px; padding:3px;"><strong>${escapeHtml(alert.keyword)}</strong> في ${escapeHtml(alert.group)} من ${escapeHtml(alert.sender)}<br>${escapeHtml(alert.message.slice(0,100))}</div>`).join('');
+    } else { container.innerHTML = '<div>لا توجد تنبيهات مسجلة</div>'; }
+}
+function exportAllData() { window.location.href = '/admin/api/export'; }
+async function restartServer() { if(confirm('إعادة التشغيل ستقطع الاتصالات. هل أنت متأكد؟')) { const res = await fetch('/admin/api/restart', {method:'POST'}); const data = await res.json(); alert(data.message); if(data.success) setTimeout(()=>window.location.reload(),2000); } }
+
+// ========== دوال GitHub ==========
+async function loadGitHubConfig() {
+    try {
+        const res = await fetch('/admin/api/github/config');
+        const data = await res.json();
+        if (data.success) {
+            document.getElementById('githubRepo').value = data.config.repo || '';
+            document.getElementById('githubToken').value = data.config.token || '';
+        }
+    } catch(e) { console.error(e); }
+}
+async function saveGitHubConfig() {
+    const repo = document.getElementById('githubRepo').value.trim();
+    const token = document.getElementById('githubToken').value.trim();
+    if (!repo || !token) { showToast('الرجاء إدخال رابط المستودع والرمز', 'error'); return; }
+    const btn = event.currentTarget;
+    setButtonLoading(btn, true);
+    try {
+        const res = await fetch('/admin/api/github/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, token }) });
+        const data = await res.json();
+        const msgDiv = document.getElementById('githubStatusMsg');
+        if (data.success) { msgDiv.innerHTML = `<div class="alert alert-success" style="padding:8px;border-radius:8px;background:rgba(59,165,92,0.15);color:var(--success);">${data.message}</div>`; showToast(data.message, 'success'); }
+        else { msgDiv.innerHTML = `<div class="alert alert-danger" style="padding:8px;border-radius:8px;background:rgba(237,66,69,0.15);color:var(--danger);">${data.message}</div>`; showToast(data.message, 'error'); }
+    } catch(e) { showToast('فشل الاتصال', 'error'); }
+    finally { setButtonLoading(btn, false); }
+}
+async function testGitHubConfig() {
+    const repo = document.getElementById('githubRepo').value.trim();
+    const token = document.getElementById('githubToken').value.trim();
+    if (!repo || !token) { showToast('الرجاء إدخال رابط المستودع والرمز أولاً', 'error'); return; }
+    const btn = event.currentTarget;
+    setButtonLoading(btn, true);
+    try {
+        const res = await fetch('/admin/api/github/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, token }) });
+        const data = await res.json();
+        const msgDiv = document.getElementById('githubStatusMsg');
+        if (data.success) { msgDiv.innerHTML = `<div class="alert alert-success" style="padding:8px;border-radius:8px;background:rgba(59,165,92,0.15);color:var(--success);">${data.message}</div>`; }
+        else { msgDiv.innerHTML = `<div class="alert alert-danger" style="padding:8px;border-radius:8px;background:rgba(237,66,69,0.15);color:var(--danger);">${data.message}</div>`; }
+    } catch(e) { showToast('فشل الاختبار', 'error'); }
+    finally { setButtonLoading(btn, false); }
+}
+
+// ========== دوال الأخطاء ==========
+async function loadErrors() {
+    const container = document.getElementById('errorsList');
+    try {
+        const res = await fetch('/api/errors');
+        const data = await res.json();
+        if (data.success && data.errors.length) {
+            container.innerHTML = data.errors.map(err => `<div style="border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:10px; background:var(--bg-card2);">
+                    <div style="display:flex; justify-content:space-between;">
+                        <span class="error-type" style="font-weight:bold; color:${err.fixed ? 'var(--success)' : 'var(--danger)'};">${err.type}</span>
+                        <span style="font-size:11px; color:var(--text-muted);">${new Date(err.timestamp).toLocaleString()}</span>
+                    </div>
+                    <div style="margin:6px 0;">${escapeHtml(err.message)}</div>
+                    ${err.details ? `<div style="font-size:11px; color:var(--text-muted);">${escapeHtml(err.details)}</div>` : ''}
+                    <div style="margin-top:8px; display:flex; gap:8px; align-items:center;">
+                        ${!err.fixed ? `<button class="btn btn-primary btn-sm" onclick="fixError('${err.id}')"><i class="fas fa-wrench"></i> إصلاح</button>` : `<span style="color:var(--success);"><i class="fas fa-check-circle"></i> تم الإصلاح</span>`}
+                        ${err.fix_message ? `<span style="font-size:11px;">${escapeHtml(err.fix_message)}</span>` : ''}
+                    </div>
+                </div>`).join('');
+        } else { container.innerHTML = '<div style="text-align:center;padding:20px;">لا توجد أخطاء مسجلة</div>'; }
+    } catch(e) { container.innerHTML = '<div style="color:var(--danger);">فشل تحميل الأخطاء</div>'; }
+}
+async function fixError(errorId) {
+    const res = await fetch('/api/fix_error', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ error_id: errorId }) });
+    const data = await res.json();
+    showToast(data.message, data.success ? 'success' : 'error');
+    if (data.success) loadErrors();
+}
+async function fixAllErrors() {
+    const res = await fetch('/api/fix_all_errors', { method: 'POST' });
+    const data = await res.json();
+    showToast(`تم إصلاح ${data.fixed} خطأ، فشل ${data.failed}`, data.fixed > 0 ? 'success' : 'warning');
+    loadErrors();
+}
+async function clearAllErrors() {
+    if (!confirm('مسح جميع الأخطاء نهائياً؟')) return;
+    const res = await fetch('/api/clear_errors', { method: 'POST' });
+    const data = await res.json();
+    showToast(data.message, 'success');
+    loadErrors();
+}
+
+// ========== دوال سجل النظام ==========
+async function loadSystemLogs() {
+    const container = document.getElementById('systemLogsList');
+    try {
+        const res = await fetch('/api/system_logs');
+        const data = await res.json();
+        if (data.success && data.logs.length) {
+            container.innerHTML = data.logs.map(log => `<div style="border-bottom:1px solid var(--border); padding:6px 0;">
+                    <span style="color:${log.level === 'ERROR' ? 'var(--danger)' : (log.level === 'WARNING' ? 'var(--warning)' : 'var(--accent)')};">[${log.level}]</span>
+                    <span style="font-size:11px;">${new Date(log.timestamp).toLocaleString()}</span> - 
+                    <span>${escapeHtml(log.message)}</span>
+                    ${log.source ? `<span style="color:var(--text-muted);"> (${log.source})</span>` : ''}
+                </div>`).join('');
+        } else { container.innerHTML = '<div style="text-align:center;padding:20px;">لا توجد سجلات نظام</div>'; }
+    } catch(e) { container.innerHTML = '<div style="color:var(--danger);">فشل تحميل السجلات</div>'; }
+}
+
+// ========== إدارة التبويبات الداخلية في لوحة الإدارة ==========
+function initAdminTabs() {
+    document.querySelectorAll('.tab-btn-admin').forEach(btn => {
+        btn.addEventListener('click', function() {
+            document.querySelectorAll('.tab-btn-admin').forEach(b => b.classList.remove('active'));
+            this.classList.add('active');
+            const tabId = this.getAttribute('data-admin-tab');
+            document.querySelectorAll('.admin-tab-content').forEach(content => content.style.display = 'none');
+            document.getElementById(`adminTab${tabId.charAt(0).toUpperCase() + tabId.slice(1)}`).style.display = 'block';
+            if (tabId === 'users') loadAdminUsers();
+            else if (tabId === 'github') loadGitHubConfig();
+            else if (tabId === 'errors') loadErrors();
+            else if (tabId === 'logs') loadSystemLogs();
+        });
+    });
+}
+
+// ========== دوال التبويبات العامة ==========
 function showTab(tabId, event) {
     document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -1738,21 +1799,39 @@ function showTab(tabId, event) {
     if (event && event.currentTarget) event.currentTarget.classList.add('active');
 }
 
+function setSendType(type) {
+    sendType = type;
+    document.getElementById('scheduledOptions').style.display = type === 'scheduled' ? 'block' : 'none';
+    document.getElementById('btnSendManual').style.borderColor = type === 'manual' ? 'var(--primary)' : 'var(--border)';
+    document.getElementById('btnSendManual').style.color = type === 'manual' ? 'var(--primary)' : 'var(--text-muted)';
+    document.getElementById('btnSendScheduled').style.borderColor = type === 'scheduled' ? 'var(--success)' : 'var(--border)';
+    document.getElementById('btnSendScheduled').style.color = type === 'scheduled' ? 'var(--success)' : 'var(--text-muted)';
+    updateSendButtonState();
+}
+
+// ========== PWA ==========
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (!sessionStorage.getItem('pwaBannerDismissed')) { setTimeout(() => { document.getElementById('pwaInstallBanner').style.display = 'block'; }, 3000); }
+});
+window.addEventListener('appinstalled', () => { document.getElementById('pwaInstallBanner').style.display = 'none'; deferredInstallPrompt = null; });
+async function doInstallPWA() { if (!deferredInstallPrompt) return; document.getElementById('pwaInstallBanner').style.display = 'none'; deferredInstallPrompt.prompt(); const { outcome } = await deferredInstallPrompt.userChoice; deferredInstallPrompt = null; }
+function dismissPWABanner() { document.getElementById('pwaInstallBanner').style.display = 'none'; sessionStorage.setItem('pwaBannerDismissed', '1'); }
+
+// ========== بدء التطبيق ==========
 document.addEventListener('DOMContentLoaded', () => {
     if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {}); }
     initSocket();
     if ('Notification' in window) Notification.requestPermission();
     addLog('🚀 تم تحميل التطبيق بنجاح', 'success');
-    {% if settings.get('phone') %}
-    document.getElementById('loginPhone').value = '{{ settings.get("phone", "") }}';
-    document.getElementById('loginPhone_display').textContent = '{{ settings.get("phone", "") }}';
-    {% endif %}
     loadServices();
     loadUnknownRequests();
+    initAdminTabs();
     setInterval(() => { loadServices(); loadUnknownRequests(); }, 30000);
     setInterval(refreshStatus, 30000);
 });
 </script>
-
 </body>
 </html>
