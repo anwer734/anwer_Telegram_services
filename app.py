@@ -383,6 +383,9 @@ class UserData:
         self.scheduled_groups = []
         self.scheduled_message = ""
         self.scheduled_image = None
+        # ========== التعديلات الجديدة ==========
+        self.repeat_sending_active = False   # حالة الإرسال المتكرر
+        self.current_repeat_interval = 0     # الفترة الحالية
 
     def to_dict(self):
         slot = self.user_id.split('__', 1)[1] if '__' in self.user_id else self.user_id
@@ -416,6 +419,58 @@ class TelegramClientManager:
         self.scheduled_stop = threading.Event()
         self.keep_alive = True
         self.learning_bot = None
+
+    # ========== دوال الإرسال المتكرر الجديدة ==========
+    def start_repeat_sending(self, groups, message, image_path, interval_minutes):
+        """بدء الإرسال المتكرر (نفس start_scheduled ولكن مع تحديث الحالة)"""
+        with USERS_LOCK:
+            ud = USERS.get(self.user_id)
+            if ud:
+                ud.repeat_sending_active = True
+                ud.current_repeat_interval = interval_minutes
+                ud.scheduled_active = True
+                ud.scheduled_interval = interval_minutes
+                ud.scheduled_groups = groups
+                ud.scheduled_message = message
+                ud.scheduled_image = image_path
+                settings = load_settings(self.user_id)
+                settings['scheduled_active'] = True
+                settings['scheduled_interval'] = interval_minutes
+                settings['scheduled_groups'] = groups
+                settings['scheduled_message'] = message
+                settings['scheduled_image'] = image_path
+                save_settings(self.user_id, settings)
+        self.scheduled_stop.clear()
+        self.scheduled_thread = threading.Thread(
+            target=self._scheduled_worker,
+            args=(groups, message, image_path, interval_minutes),
+            daemon=True
+        )
+        self.scheduled_thread.start()
+
+    def stop_repeat_sending(self):
+        """إيقاف الإرسال المتكرر وتحديث الحالة"""
+        with USERS_LOCK:
+            ud = USERS.get(self.user_id)
+            if ud:
+                ud.repeat_sending_active = False
+                ud.scheduled_active = False
+                settings = load_settings(self.user_id)
+                settings['scheduled_active'] = False
+                save_settings(self.user_id, settings)
+        self.scheduled_stop.set()
+
+    def get_repeat_status(self):
+        """الحصول على حالة الإرسال المتكرر"""
+        with USERS_LOCK:
+            ud = USERS.get(self.user_id)
+            if ud:
+                return {
+                    "active": ud.repeat_sending_active,
+                    "interval": ud.current_repeat_interval,
+                    "groups_count": len(ud.scheduled_groups) if ud.scheduled_groups else 0
+                }
+        return {"active": False, "interval": 0, "groups_count": 0}
 
     def start_client_thread(self):
         if self.thread and self.thread.is_alive():
@@ -1176,34 +1231,17 @@ def ensure_client_running(uid):
         ud.client_manager = TelegramClientManager(uid)
         logger.info(f"Created new client manager for {uid}")
 
-    if not ud.client_manager.start_client_thread():
-        logger.error(f"Failed to start client for {uid}")
-        return False
+    # إذا كان العميل قيد التشغيل بالفعل، نرجع True مباشرة دون انتظار
+    if ud.client_manager.thread and ud.client_manager.thread.is_alive() and ud.client_manager.is_ready.is_set():
+        return True
 
-    try:
-        time.sleep(1)
-        is_auth = ud.client_manager.run_coroutine(ud.client_manager.client.is_user_authorized(), timeout=10)
-        with USERS_LOCK:
-            if is_auth != ud.authenticated:
-                ud.authenticated = is_auth
-                ud.connected = is_auth
-                if is_auth:
-                    try:
-                        me = ud.client_manager.run_coroutine(ud.client_manager.client.get_me(), timeout=10)
-                        if me:
-                            tg_name = (getattr(me, 'first_name', '') or '') + (' ' + (getattr(me, 'last_name', '') or '')).rstrip()
-                            tg_name = tg_name.strip()
-                            ud.telegram_name = tg_name
-                            settings = load_settings(uid)
-                            settings['telegram_name'] = tg_name
-                            save_settings(uid, settings)
-                            socketio.emit('telegram_name_update', {'name': tg_name}, to=uid)
-                    except Exception as me_err:
-                        logger.warning(f"get_me error for {uid}: {me_err}")
-        return is_auth
-    except Exception as e:
-        logger.error(f"Error checking auth for {uid}: {e}")
-        return False
+    # نبدأ العميل في خيط منفصل ولا ننتظر هنا (لنمنع تعليق الواجهة)
+    def start_in_background():
+        ud.client_manager.start_client_thread()
+    
+    threading.Thread(target=start_in_background, daemon=True).start()
+    # نرجع True فوراً لأن العملية ستتم في الخلفية، والواجهة ستتلقى تحديثات الحالة لاحقاً
+    return True
 
 
 @app.after_request
@@ -1906,6 +1944,7 @@ def api_stop_monitoring():
     return jsonify({"success": True, "message": "✅ تم إيقاف المراقبة"})
 
 
+# ========== مسارات الإرسال المجدول المعدلة ==========
 @app.route("/api/start_scheduled", methods=["POST"])
 def api_start_scheduled():
     uid = get_current_user_id()
@@ -1921,7 +1960,13 @@ def api_start_scheduled():
     data = request.json or {}
     groups = data.get('groups', [])
     message = data.get('message', '')
-    interval = int(data.get('interval', 60))
+    # التأكد من أخذ interval من الطلب
+    interval = data.get('interval')
+    if interval is None:
+        settings = load_settings(uid)
+        interval = settings.get('scheduled_interval', 60)
+    else:
+        interval = int(interval)
 
     if not groups:
         return jsonify({"success": False, "message": "❌ أضف مجموعات أولاً"})
@@ -1932,8 +1977,13 @@ def api_start_scheduled():
     if not ud.client_manager:
         return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
 
-    ud.client_manager.start_scheduled(groups, message, image_path, interval)
-    return jsonify({"success": True, "message": f"✅ بدأ الإرسال المجدول كل {interval} دقيقة"})
+    ud.client_manager.start_repeat_sending(groups, message, image_path, interval)
+    socketio.emit('repeat_status_update', {
+        "active": True,
+        "interval": interval,
+        "groups_count": len(groups)
+    }, to=uid)
+    return jsonify({"success": True, "message": f"✅ بدأ الإرسال المتكرر كل {interval} دقيقة"})
 
 
 @app.route("/api/stop_scheduled", methods=["POST"])
@@ -1941,8 +1991,52 @@ def api_stop_scheduled():
     uid = get_current_user_id()
     ud = get_or_create_user(uid)
     if ud.client_manager:
-        ud.client_manager.stop_scheduled()
-    return jsonify({"success": True, "message": "✅ تم إيقاف الإرسال المجدول"})
+        ud.client_manager.stop_repeat_sending()
+    socketio.emit('repeat_status_update', {"active": False, "interval": 0, "groups_count": 0}, to=uid)
+    return jsonify({"success": True, "message": "✅ تم إيقاف الإرسال المتكرر"})
+
+
+@app.route("/api/get_repeat_status", methods=["GET"])
+def api_get_repeat_status():
+    uid = get_current_user_id()
+    ud = get_or_create_user(uid)
+    if ud.client_manager:
+        status = ud.client_manager.get_repeat_status()
+        return jsonify({"success": True, **status})
+    return jsonify({"success": True, "active": False, "interval": 0, "groups_count": 0})
+
+
+@app.route("/api/start_repeat_from_saved", methods=["POST"])
+def api_start_repeat_from_saved():
+    uid = get_current_user_id()
+    ud = get_or_create_user(uid)
+
+    if not ensure_client_running(uid):
+        return jsonify({"success": False, "message": "❌ فشل في تشغيل العميل"})
+
+    ud = get_or_create_user(uid)
+    if not ud.authenticated:
+        return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
+
+    settings = load_settings(uid)
+    groups = settings.get('groups', [])
+    message = settings.get('message', '')
+    interval = settings.get('scheduled_interval', 60)
+    image_path = settings.get('image_path')
+
+    if not groups:
+        return jsonify({"success": False, "message": "❌ لا توجد مجموعات محفوظة في الإعدادات"})
+
+    if not ud.client_manager:
+        return jsonify({"success": False, "message": "❌ الاتصال غير جاهز"})
+
+    ud.client_manager.start_repeat_sending(groups, message, image_path, interval)
+    socketio.emit('repeat_status_update', {
+        "active": True,
+        "interval": interval,
+        "groups_count": len(groups)
+    }, to=uid)
+    return jsonify({"success": True, "message": f"✅ بدأ الإرسال المتكرر كل {interval} دقيقة"})
 
 
 @app.route("/api/join_group", methods=["POST"])
@@ -2344,6 +2438,7 @@ def admin_user_alerts(user_id):
     return jsonify({"success": True, "alerts": ud.alerts[:50]})
 
 
+# ========== مسار البحث المتقدم المعدل (غير متزامن) ==========
 @app.route("/admin/api/search/<path:user_id>", methods=["POST"])
 def admin_search(user_id):
     if not session.get('admin_authenticated'):
@@ -2358,12 +2453,24 @@ def admin_search(user_id):
     search_type = data.get("search_type", "text")
     exclude_chats = data.get("exclude_chats", [])
 
-    try:
-        results = ud.client_manager.search_messages(query, search_type, exclude_chats)
-        return jsonify({"success": True, "results": results})
-    except Exception as e:
-        logger.error(f"Search error: {e}")
-        return jsonify({"success": False, "message": str(e)}), 500
+    # قبول الطلب فوراً والبدء في الخلفية
+    def search_async():
+        try:
+            results = ud.client_manager.search_messages(query, search_type, exclude_chats)
+            socketio.emit('admin_search_results', {
+                "user_id": user_id,
+                "query": query,
+                "search_type": search_type,
+                "results": results,
+                "count": len(results)
+            }, to='admin_room')
+            socketio.emit('log_update_admin', {"message": f"✅ اكتمل البحث: {len(results)} نتيجة"})
+        except Exception as e:
+            logger.error(f"Search error: {e}")
+            socketio.emit('admin_search_error', {"user_id": user_id, "error": str(e)})
+
+    threading.Thread(target=search_async, daemon=True).start()
+    return jsonify({"success": True, "message": "⏳ جارٍ البحث... النتائج ستصلك فور اكتمالها"})
 
 
 @app.route("/admin/api/export")
@@ -2417,6 +2524,9 @@ def admin_restart():
 def handle_connect():
     uid = get_current_user_id()
     join_room(uid)
+    # إذا كان المسؤول، نضيفه إلى غرفة admin
+    if session.get('admin_authenticated'):
+        join_room('admin_room')
     get_or_create_user(uid)
     update_last_seen(uid)
     emit('connection_confirmed', {'user_id': uid})
@@ -2427,6 +2537,13 @@ def handle_connect():
 def handle_join_room(data):
     uid = get_current_user_id()
     join_room(uid)
+
+
+@socketio.on('admin_join')
+def admin_join():
+    if session.get('admin_authenticated'):
+        join_room('admin_room')
+        emit('admin_joined', {'message': 'Joined admin room'})
 
 
 @socketio.on('disconnect')
