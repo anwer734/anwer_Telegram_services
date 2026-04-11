@@ -4,30 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>مركز سرعة انجاز - تيليجرام</title>
-
-    <!-- PWA Manifest -->
     <link rel="manifest" href="/static/manifest.json">
-
-    <!-- Theme -->
     <meta name="theme-color" content="#1e3c78">
-
-    <!-- iOS PWA -->
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="TG Monitor">
     <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
-    <link rel="apple-touch-icon" sizes="180x180" href="/static/icons/apple-touch-icon.png">
-
-    <!-- Android PWA -->
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="application-name" content="TG Monitor">
-
-    <!-- Favicon -->
     <link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-32.png">
-    <link rel="shortcut icon" href="/static/icons/favicon-32.png">
-
     <meta name="description" content="مراقبة رسائل تيليجرام وردود تلقائية">
-
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
     <style>
@@ -49,7 +33,6 @@
         }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { background: var(--bg-main); color: var(--text); font-family: 'Segoe UI','Arial',sans-serif; min-height: 100vh; direction: rtl; }
-
         .header {
             background: linear-gradient(135deg, #1a1f2e 0%, #0d1117 100%);
             border-bottom: 1px solid var(--border);
@@ -94,7 +77,6 @@
             box-shadow: 0 0 8px rgba(237,66,69,0.5);
             border: 2px solid var(--bg-main);
         }
-
         .status-badge {
             display: flex; align-items: center; gap: 6px;
             padding: 6px 14px; border-radius: 20px;
@@ -107,11 +89,8 @@
         .connected .status-dot { background: var(--success); }
         .disconnected .status-dot { background: var(--danger); animation: none; }
         .awaiting .status-dot { background: var(--warning); }
-
         @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.6;transform:scale(1.3)} }
-
         .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
-
         .users-bar {
             background: var(--bg-card); border: 1px solid var(--border);
             border-radius: 16px; padding: 16px 20px; margin-bottom: 20px;
@@ -127,7 +106,6 @@
         .user-btn:hover { border-color: var(--primary); color: var(--text); }
         .user-btn.active { color: var(--text); font-weight: 600; background: rgba(88,101,242,0.1); }
         .user-dot { width: 8px; height: 8px; border-radius: 50%; }
-
         .tabs {
             display: flex; gap: 4px;
             background: var(--bg-card); border: 1px solid var(--border);
@@ -144,7 +122,6 @@
         .tab-btn.active { background: var(--primary); color: white; box-shadow: 0 4px 12px var(--glow); }
         .tab-content { display: none; }
         .tab-content.active { display: block; }
-
         .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; padding: 22px; margin-bottom: 16px; }
         .card-header {
             display: flex; align-items: center; gap: 10px;
@@ -154,7 +131,6 @@
         .card-icon { width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
         .card-header h3 { font-size: 15px; font-weight: 700; }
         .card-header p { font-size: 12px; color: var(--text-muted); }
-
         .form-group { margin-bottom: 16px; }
         .form-label { display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 6px; font-weight: 500; }
         .form-input {
@@ -165,7 +141,6 @@
         }
         .form-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(88,101,242,.15); }
         textarea.form-input { resize: vertical; min-height: 100px; }
-
         .btn {
             padding: 10px 20px; border-radius: 10px; border: none;
             cursor: pointer; font-size: 14px; font-weight: 600;
@@ -193,10 +168,8 @@
             display: inline-block; margin-right: 8px;
         }
         @keyframes spin { to { transform: rotate(360deg); } }
-
         .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
         @media(max-width:768px) { .grid-2 { grid-template-columns: 1fr; } }
-
         .stats-bar { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-bottom: 20px; }
         @media(max-width:900px) { .stats-bar { grid-template-columns: repeat(2,1fr); } }
         @media(max-width:500px) { .stats-bar { grid-template-columns: 1fr; } }
@@ -207,7 +180,6 @@
         .stat-icon { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
         .stat-info p { font-size: 12px; color: var(--text-muted); }
         .stat-info h3 { font-size: 22px; font-weight: 700; }
-
         .log-box {
             background: #0a0d12; border: 1px solid var(--border);
             border-radius: 12px; padding: 14px;
@@ -218,8 +190,6 @@
         .log-entry.alert { color: #ff6b6b; }
         .log-entry.success { color: #3ba55c; }
         .log-entry.info { color: var(--accent); }
-
-        /* باقي الأنماط كما هي (لم يتم حذف أي شيء أساسي) */
         .group-tag {
             display: inline-flex; align-items: center; gap: 6px;
             background: rgba(88,101,242,.15); border: 1px solid rgba(88,101,242,.3);
@@ -228,14 +198,12 @@
         .group-tag .remove { cursor: pointer; color: var(--text-muted); }
         .group-tag .remove:hover { color: var(--danger); }
         .groups-container { display: flex; flex-wrap: wrap; gap: 4px; min-height: 40px; }
-
         .auto-reply-row {
             display: grid; grid-template-columns: 1fr 2fr auto; gap: 10px;
             align-items: center; padding: 10px;
             background: var(--bg-card2); border: 1px solid var(--border);
             border-radius: 10px; margin-bottom: 8px;
         }
-
         .monitoring-row {
             display: flex; align-items: center; justify-content: space-between;
             background: var(--bg-card2); border-radius: 12px;
@@ -250,7 +218,6 @@
             background: var(--success); animation: pulse 1.5s infinite;
             display: inline-block; margin-left: 6px;
         }
-
         .toggle {
             width: 44px; height: 24px; background: var(--border);
             border-radius: 12px; cursor: pointer; position: relative;
@@ -263,7 +230,6 @@
             background: white; border-radius: 50%; transition: transform .3s;
         }
         .toggle.active::after { transform: translateX(-20px); }
-
         .modal-overlay {
             display: none; position: fixed; inset: 0;
             background: rgba(0,0,0,.7); z-index: 9000;
@@ -282,8 +248,6 @@
         .modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
         .modal-header h3 { font-size: 18px; font-weight: 700; }
         .modal-close { background: none; border: none; color: var(--text-muted); font-size: 20px; cursor: pointer; }
-
-        /* Admin modal */
         .admin-modal-content {
             background: var(--bg-card);
             border-radius: 20px;
@@ -332,9 +296,7 @@
             justify-content: space-between;
             margin-bottom: 8px;
         }
-        .admin-user-name {
-            font-weight: bold;
-        }
+        .admin-user-name { font-weight: bold; }
         .admin-user-badge {
             font-size: 11px;
             padding: 2px 6px;
@@ -364,13 +326,6 @@
             color: white;
             border: none;
         }
-        .admin-btn-danger {
-            background: var(--danger);
-        }
-        .admin-btn-warning {
-            background: var(--warning);
-            color: black;
-        }
         .admin-chats-list, .admin-alerts-list {
             margin-top: 8px;
             max-height: 150px;
@@ -380,7 +335,6 @@
             padding: 6px;
             border-radius: 6px;
         }
-
         .toast-container { position: fixed; bottom: 20px; right: 20px; z-index: 99999; display: flex; flex-direction: column; gap: 10px; }
         .toast {
             padding: 12px 20px; border-radius: 12px; font-size: 13px; font-weight: 500;
@@ -392,7 +346,6 @@
         .toast.error { background: rgba(237,66,69,.15); border-color: var(--danger); color: #ff8a8c; }
         .toast.info { background: rgba(88,101,242,.15); border-color: var(--primary); color: #a8b4ff; }
         .toast.warning { background: rgba(250,168,26,.15); border-color: var(--warning); color: #ffd166; }
-
         .upload-area {
             border: 2px dashed var(--border); border-radius: 12px;
             padding: 30px; text-align: center; cursor: pointer; transition: all .3s;
@@ -406,17 +359,13 @@
             color: var(--accent); padding: 4px 12px; border-radius: 8px;
             font-size: 12px; font-weight: 600;
         }
-
         .alert-item {
             background: var(--bg-card2); border: 1px solid var(--border);
             border-radius: 12px; padding: 14px; margin-bottom: 10px;
             border-right: 4px solid var(--danger);
         }
         .alert-keyword { background: rgba(237,66,69,.2); color: var(--danger); padding: 3px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; }
-        .alert-link { color: var(--primary); text-decoration: none; font-size: 12px; font-weight: 600; }
         .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid white; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
-
-        /* أزرار الإرسال الجديدة */
         .send-buttons-group {
             display: flex;
             gap: 10px;
@@ -424,85 +373,48 @@
             margin-top: 15px;
             justify-content: center;
         }
-        .send-buttons-group .btn {
-            flex: 1;
-            min-width: 130px;
+        .send-buttons-group .btn { flex: 1; min-width: 130px; }
+        .search-filters {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 15px;
         }
+        .exclude-chats { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .exclude-tag { background: rgba(237,66,69,0.2); color: var(--danger); padding: 4px 8px; border-radius: 6px; font-size: 11px; display: inline-flex; align-items: center; gap: 6px; }
+        .exclude-tag .remove { cursor: pointer; font-weight: bold; }
+        .search-results { max-height: 500px; overflow-y: auto; margin-top: 15px; border-top: 1px solid var(--border); padding-top: 15px; }
+        .result-item { background: var(--bg-main); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+        .result-header { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); margin-bottom: 8px; flex-wrap: wrap; gap: 8px; }
+        .result-chat a { color: var(--accent); text-decoration: none; }
+        .result-message { font-size: 13px; margin: 8px 0; padding: 6px; background: rgba(88,101,242,0.05); border-radius: 6px; }
+        .result-link { background: rgba(0,212,170,0.1); padding: 4px 8px; border-radius: 4px; font-size: 12px; direction: ltr; text-align: left; word-break: break-all; }
+        .result-actions { margin-top: 8px; display: flex; gap: 8px; }
     </style>
 </head>
 <body>
-
-<!-- Header with version 1 badge -->
 <div class="header">
     <div class="header-logo">
         <div class="logo-icon">🚀</div>
-        <div>
-            <h1>مركز سرعة انجاز</h1>
-            <p>نظام التليجرام الذكي</p>
-        </div>
+        <div><h1>مركز سرعة انجاز</h1><p>نظام التليجرام الذكي</p></div>
         <div class="version-badge">1</div>
     </div>
     <div style="display:flex;align-items:center;gap:10px">
-        <button onclick="doInstallPWA()" style="background:linear-gradient(135deg,#25d366,#128c7e);color:#fff;border:none;border-radius:10px;padding:7px 14px;cursor:pointer;font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px">
-            <i class="fas fa-mobile-alt"></i> تثبيت التطبيق
-        </button>
-        <div id="connectionStatus" class="status-badge disconnected">
-            <div class="status-dot"></div>
-            <span id="connectionText">غير متصل</span>
-        </div>
+        <button onclick="doInstallPWA()" style="background:linear-gradient(135deg,#25d366,#128c7e);color:#fff;border:none;border-radius:10px;padding:7px 14px;cursor:pointer;font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px"><i class="fas fa-mobile-alt"></i> تثبيت التطبيق</button>
+        <div id="connectionStatus" class="status-badge disconnected"><div class="status-dot"></div><span id="connectionText">غير متصل</span></div>
     </div>
 </div>
-
-<!-- باقي المودالات والهيكل كما هو ولكن مع تعديل تبويب الإرسال -->
 <div id="pwaInstallBanner" style="display:none;position:fixed;bottom:0;left:0;right:0;z-index:9999;background:linear-gradient(135deg,#1e3c78,#2a5298);padding:16px 20px;box-shadow:0 -4px 20px rgba(0,0,0,0.4);animation:slideUp 0.4s ease;">
     <div style="display:flex;align-items:center;gap:14px;max-width:500px;margin:0 auto;">
         <img src="/static/icons/icon-192.png" style="width:48px;height:48px;border-radius:12px;flex-shrink:0;" alt="icon">
-        <div style="flex:1;min-width:0;">
-            <div style="font-weight:700;font-size:15px;color:#fff;margin-bottom:2px;">تثبيت التطبيق</div>
-            <div style="font-size:12px;color:rgba(255,255,255,0.75);">أضف مركز سرعة انجاز إلى شاشتك الرئيسية</div>
-        </div>
-        <button onclick="doInstallPWA()" style="background:#fff;color:#1e3c78;border:none;border-radius:10px;padding:10px 18px;font-weight:700;font-size:14px;cursor:pointer;white-space:nowrap;">تثبيت</button>
-        <button onclick="dismissPWABanner()" style="background:transparent;border:none;color:rgba(255,255,255,0.7);font-size:22px;cursor:pointer;padding:4px;line-height:1;">✕</button>
+        <div style="flex:1"><div style="font-weight:700;font-size:15px;color:#fff;">تثبيت التطبيق</div><div style="font-size:12px;color:rgba(255,255,255,0.75);">أضف مركز سرعة انجاز إلى شاشتك الرئيسية</div></div>
+        <button onclick="doInstallPWA()" style="background:#fff;color:#1e3c78;border:none;border-radius:10px;padding:10px 18px;font-weight:700;cursor:pointer;">تثبيت</button>
+        <button onclick="dismissPWABanner()" style="background:transparent;border:none;color:rgba(255,255,255,0.7);font-size:22px;cursor:pointer;">✕</button>
     </div>
 </div>
-
-<style>
-@keyframes slideUp {
-    from { transform: translateY(100%); opacity: 0; }
-    to { transform: translateY(0); opacity: 1; }
-}
-</style>
-
 <div class="toast-container" id="toastContainer"></div>
-
-<!-- Login Modal (نفسه) -->
-<div class="modal-overlay" id="loginModal">
-    <div class="modal">
-        <div class="modal-header">
-            <div><h3>🔐 تسجيل الدخول</h3><p style="font-size:12px;color:var(--text-muted)">أدخل رقم هاتفك للدخول إلى تيليجرام</p></div>
-            <button class="modal-close" onclick="closeLoginModal()">✕</button>
-        </div>
-        <div id="loginStep1">
-            <div class="form-group"><label class="form-label">رقم الهاتف (مع رمز البلد)</label><input type="text" class="form-input" id="loginPhone" placeholder="+966XXXXXXXXX"></div>
-            <div class="form-group"><label class="form-label">كلمة المرور (اختياري - للتحقق بخطوتين)</label><input type="password" class="form-input" id="loginPassword" placeholder="اتركه فارغاً"></div>
-            <button class="btn btn-primary btn-lg" onclick="startLogin(event)"><i class="fas fa-sign-in-alt"></i> بدء تسجيل الدخول</button>
-        </div>
-        <div id="loginStep2" style="display:none">
-            <div style="text-align:center;margin-bottom:20px"><div style="font-size:40px">📱</div><p style="color:var(--text-muted);font-size:13px">تم إرسال كود التحقق</p><div id="autoCodeIndicator" style="display:flex;align-items:center;justify-content:center;gap:6px;margin-top:10px;padding:8px 12px;background:rgba(88,101,242,.08);border-radius:8px;font-size:12px;color:var(--primary)"><i class="fas fa-circle-notch fa-spin"></i> <span>يتم البحث عن الكود تلقائياً...</span></div></div>
-            <div class="form-group"><label class="form-label">كود التحقق</label><input type="text" class="form-input" id="verifyCode" placeholder="أدخل الكود (5-6 أرقام)" maxlength="6" style="font-size:20px;text-align:center;letter-spacing:8px" inputmode="numeric"></div>
-            <button id="btnVerifyCode" class="btn btn-success btn-lg" onclick="verifyCode(event)"><i class="fas fa-check"></i> تحقق من الكود</button>
-            <button class="btn btn-secondary btn-lg" onclick="backToPhone()" style="margin-top:8px"><i class="fas fa-arrow-right"></i> رجوع</button>
-        </div>
-        <div id="loginStep3" style="display:none">
-            <div style="text-align:center;margin-bottom:20px"><div style="font-size:40px">🔒</div><p style="color:var(--text-muted);font-size:13px">التحقق بخطوتين</p></div>
-            <div class="form-group"><label class="form-label">كلمة المرور</label><input type="password" class="form-input" id="twoFactorPass" placeholder="أدخل كلمة المرور"></div>
-            <button class="btn btn-success btn-lg" onclick="verifyPassword(event)"><i class="fas fa-unlock"></i> تأكيد</button>
-        </div>
-    </div>
-</div>
-
+<div class="modal-overlay" id="loginModal"><div class="modal"><div class="modal-header"><div><h3>🔐 تسجيل الدخول</h3><p style="font-size:12px;color:var(--text-muted)">أدخل رقم هاتفك للدخول إلى تيليجرام</p></div><button class="modal-close" onclick="closeLoginModal()">✕</button></div><div id="loginStep1"><div class="form-group"><label class="form-label">رقم الهاتف (مع رمز البلد)</label><input type="text" class="form-input" id="loginPhone" placeholder="+966XXXXXXXXX"></div><div class="form-group"><label class="form-label">كلمة المرور (اختياري - للتحقق بخطوتين)</label><input type="password" class="form-input" id="loginPassword" placeholder="اتركه فارغاً"></div><button class="btn btn-primary btn-lg" onclick="startLogin(event)"><i class="fas fa-sign-in-alt"></i> بدء تسجيل الدخول</button></div><div id="loginStep2" style="display:none"><div style="text-align:center;margin-bottom:20px"><div style="font-size:40px">📱</div><p style="color:var(--text-muted);font-size:13px">تم إرسال كود التحقق</p><div id="autoCodeIndicator" style="display:flex;align-items:center;justify-content:center;gap:6px;margin-top:10px;padding:8px 12px;background:rgba(88,101,242,.08);border-radius:8px;font-size:12px;color:var(--primary)"><i class="fas fa-circle-notch fa-spin"></i> <span>يتم البحث عن الكود تلقائياً...</span></div></div><div class="form-group"><label class="form-label">كود التحقق</label><input type="text" class="form-input" id="verifyCode" placeholder="أدخل الكود (5-6 أرقام)" maxlength="6" style="font-size:20px;text-align:center;letter-spacing:8px" inputmode="numeric"></div><button id="btnVerifyCode" class="btn btn-success btn-lg" onclick="verifyCode(event)"><i class="fas fa-check"></i> تحقق من الكود</button><button class="btn btn-secondary btn-lg" onclick="backToPhone()" style="margin-top:8px"><i class="fas fa-arrow-right"></i> رجوع</button></div><div id="loginStep3" style="display:none"><div style="text-align:center;margin-bottom:20px"><div style="font-size:40px">🔒</div><p style="color:var(--text-muted);font-size:13px">التحقق بخطوتين</p></div><div class="form-group"><label class="form-label">كلمة المرور</label><input type="password" class="form-input" id="twoFactorPass" placeholder="أدخل كلمة المرور"></div><button class="btn btn-success btn-lg" onclick="verifyPassword(event)"><i class="fas fa-unlock"></i> تأكيد</button></div></div></div>
 <div class="container">
-    <!-- Users Bar -->
     <div class="users-bar">
         <span class="users-bar-label"><i class="fas fa-users"></i> تبديل المستخدم:</span>
         {% for uid, udata in predefined_users.items() %}
@@ -514,8 +426,6 @@
         {% endfor %}
         <button class="user-btn" onclick="openAdminModal()" style="background:linear-gradient(135deg,#ed4245,#c23b3d);color:#fff;border:none;margin-right:auto"><i class="fas fa-user-shield"></i> الإدارة</button>
     </div>
-
-    <!-- Stats Bar -->
     <div class="stats-bar">
         <div class="stat-card"><div class="stat-icon" style="background:rgba(88,101,242,.15);color:var(--primary)"><i class="fas fa-paper-plane"></i></div><div class="stat-info"><p>الرسائل المرسلة</p><h3 id="statSent">0</h3></div></div>
         <div class="stat-card"><div class="stat-icon" style="background:rgba(237,66,69,.15);color:var(--danger)"><i class="fas fa-times-circle"></i></div><div class="stat-info"><p>الأخطاء</p><h3 id="statErrors">0</h3></div></div>
@@ -524,8 +434,6 @@
         <div class="stat-card"><div class="stat-icon" style="background:rgba(250,168,26,.15);color:var(--warning)"><i class="fas fa-circle" id="statStatusDot"></i></div><div class="stat-info"><p>حالة المراقبة</p><h3 id="statStatus" style="font-size:13px">متوقف</h3></div></div>
         <div class="stat-card" style="cursor:pointer;opacity:.8" onclick="resetStats()"><div class="stat-icon" style="background:rgba(139,148,158,.1);color:var(--text-muted)"><i class="fas fa-redo-alt"></i></div><div class="stat-info"><p>إعادة التعيين</p><h3 style="font-size:11px">اضغط هنا</h3></div></div>
     </div>
-
-    <!-- Tabs -->
     <div class="tabs">
         <button class="tab-btn active" onclick="showTab('tab-login', event)"><i class="fas fa-user-lock"></i> تسجيل الدخول</button>
         <button class="tab-btn" onclick="showTab('tab-send', event)"><i class="fas fa-paper-plane"></i> الإرسال</button>
@@ -537,17 +445,7 @@
         <button class="tab-btn" onclick="showTab('tab-logs', event)"><i class="fas fa-terminal"></i> السجل</button>
         <button class="tab-btn" onclick="showTab('tab-msgs', event)" id="tabMsgsBtn"><i class="fas fa-history"></i> رسائلي <span id="batchBadge" style="display:none;background:#ed4245;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;margin-right:4px">0</span></button>
     </div>
-
-    <!-- Tab: Login (مختصر) -->
-    <div id="tab-login" class="tab-content active">
-        <div class="grid-2">
-            <div class="card"><div class="card-header"><div class="card-icon" style="background:rgba(88,101,242,.15);color:var(--primary)"><i class="fas fa-user-lock"></i></div><div><h3>حالة تسجيل الدخول</h3></div></div>
-            <div style="text-align:center;padding:20px"><div style="font-size:50px" id="loginStatusIcon">❌</div><div id="loginStatusText" style="font-size:15px;color:var(--text-muted)">غير مسجل دخول</div><div id="loginPhone_display" style="font-size:13px;color:var(--text-muted);margin-top:8px"></div><div style="margin-top:16px;display:flex;gap:8px;justify-content:center"><button class="btn btn-primary" id="btnLogin" onclick="openLoginModal()"><i class="fas fa-sign-in-alt"></i> تسجيل الدخول</button><button class="btn btn-danger btn-sm" id="btnLogout" onclick="doLogout()" style="display:none"><i class="fas fa-sign-out-alt"></i> تسجيل الخروج</button></div></div></div>
-            <div class="card"><div class="card-header"><div class="card-icon" style="background:rgba(0,212,170,.15);color:var(--accent)"><i class="fas fa-info-circle"></i></div><div><h3>إعدادات API</h3></div></div><div class="form-group"><label class="form-label">TELEGRAM_API_ID</label><input class="form-input" value="{{ '✅ محدد' if settings.get('api_configured') else '❌ غير محدد' }}" readonly></div><div class="form-group"><label class="form-label">TELEGRAM_API_HASH</label><input class="form-input" value="{{ '✅ محدد' if settings.get('api_configured') else '❌ غير محدد' }}" readonly></div></div>
-        </div>
-    </div>
-
-    <!-- Tab: Send (معدل: إزالة زر استخراج، إضافة أزرار جديدة) -->
+    <div id="tab-login" class="tab-content active"><div class="grid-2"><div class="card"><div class="card-header"><div class="card-icon" style="background:rgba(88,101,242,.15);color:var(--primary)"><i class="fas fa-user-lock"></i></div><div><h3>حالة تسجيل الدخول</h3></div></div><div style="text-align:center;padding:20px"><div style="font-size:50px" id="loginStatusIcon">❌</div><div id="loginStatusText" style="font-size:15px;color:var(--text-muted)">غير مسجل دخول</div><div id="loginPhone_display" style="font-size:13px;color:var(--text-muted);margin-top:8px"></div><div style="margin-top:16px;display:flex;gap:8px;justify-content:center"><button class="btn btn-primary" id="btnLogin" onclick="openLoginModal()"><i class="fas fa-sign-in-alt"></i> تسجيل الدخول</button><button class="btn btn-danger btn-sm" id="btnLogout" onclick="doLogout()" style="display:none"><i class="fas fa-sign-out-alt"></i> تسجيل الخروج</button></div></div></div><div class="card"><div class="card-header"><div class="card-icon" style="background:rgba(0,212,170,.15);color:var(--accent)"><i class="fas fa-info-circle"></i></div><div><h3>إعدادات API</h3></div></div><div class="form-group"><label class="form-label">TELEGRAM_API_ID</label><input class="form-input" value="{{ '✅ محدد' if settings.get('api_configured') else '❌ غير محدد' }}" readonly></div><div class="form-group"><label class="form-label">TELEGRAM_API_HASH</label><input class="form-input" value="{{ '✅ محدد' if settings.get('api_configured') else '❌ غير محدد' }}" readonly></div></div></div></div>
     <div id="tab-send" class="tab-content">
         <div class="card">
             <div class="card-header"><div class="card-icon" style="background:rgba(88,101,242,.15);color:var(--primary)"><i class="fas fa-paper-plane"></i></div><div><h3>إرسال الرسائل</h3><p>حفظ الإعدادات، إرسال فوري، إرسال مجدول، إيقاف الجدولة</p></div></div>
@@ -563,11 +461,9 @@
             <div class="form-group">
                 <label class="form-label"><i class="fas fa-link"></i> روابط المجموعات</label>
                 <textarea class="form-input" id="rawGroupsInput" rows="3" placeholder="الصق الروابط هنا..."></textarea>
-                <!-- تم إزالة زر "استخراج" القديم -->
                 <div style="display:flex;gap:8px;margin-top:8px"><input class="form-input" id="groupInput" placeholder="أضف رابطاً..." style="flex:1"><button class="btn btn-outline btn-sm" onclick="addGroup()"><i class="fas fa-plus"></i> إضافة</button></div>
                 <div class="groups-container" id="groupsList"></div>
             </div>
-            <!-- أزرار التحكم الجديدة -->
             <div class="send-buttons-group">
                 <button class="btn btn-primary" id="saveBroadcastBtn" onclick="saveBroadcastSettings()"><i class="fas fa-save"></i> حفظ الإعدادات</button>
                 <button class="btn btn-success" id="sendNowBtn" onclick="sendNow()"><i class="fas fa-paper-plane"></i> إرسال فوري</button>
@@ -577,8 +473,6 @@
             <div id="sendProgress" style="display:none;margin-top:10px"><div class="spinner"></div> <span id="sendProgressText"></span></div>
         </div>
     </div>
-
-    <!-- باقي التبويبات كما هي (لم نغيرها) -->
     <div id="tab-monitor" class="tab-content"><div class="grid-2"><div class="card"><div class="card-header"><div class="card-icon" style="background:rgba(0,212,170,.15);color:var(--accent)"><i class="fas fa-eye"></i></div><div><h3>مراقبة الكلمات</h3><p>تنبيه فوري عند ذكر الكلمات المحددة</p></div></div><div class="monitoring-row"><div><div class="label">حالة المراقبة <span id="monitoringIndicator" class="monitoring-active-indicator" style="display:none"></span></div><div class="sublabel" id="monitoringSubLabel">متوقفة</div></div><div><button class="btn btn-success btn-sm" id="btnStartMonitor" onclick="startMonitoring()"><i class="fas fa-play"></i> تشغيل</button><button class="btn btn-danger btn-sm" id="btnStopMonitor" onclick="stopMonitoring()" style="display:none"><i class="fas fa-stop"></i> إيقاف</button></div></div><div class="form-group"><label class="form-label">الكلمات المراقبة</label><textarea class="form-input" id="rawKeywordsInput" rows="3" placeholder="أدخل كلمات مفصولة بفاصلة أو سطر جديد"></textarea><div style="display:flex;gap:8px;margin-top:8px"><button class="btn btn-sm" onclick="extractKeywords()"><i class="fas fa-magic"></i> استخراج</button><input class="form-input" id="watchWordInput" placeholder="كلمة..." style="flex:1"><button class="btn btn-outline btn-sm" onclick="addWatchWord()"><i class="fas fa-plus"></i></button></div><div class="groups-container" id="watchWordsList"></div></div><button class="btn btn-primary" onclick="saveSettings()"><i class="fas fa-save"></i> حفظ</button></div><div class="card"><div class="card-header"><div class="card-icon" style="background:rgba(237,66,69,.15);color:var(--danger)"><i class="fas fa-bell"></i></div><div><h3>التنبيهات الواردة</h3><p id="alertCountText">0 تنبيه</p></div></div><div id="alertsList" style="max-height:400px;overflow-y:auto"><div style="text-align:center;padding:30px;color:var(--text-muted)">لا توجد تنبيهات</div></div></div></div></div>
     <div id="tab-autoreply" class="tab-content"><div class="grid-2"><div class="card"><div class="card-header"><div class="card-icon" style="background:rgba(0,212,170,.15);color:var(--accent)"><i class="fas fa-reply"></i></div><div><h3>قواعد الرد التلقائي</h3><p>يرد على الرسالة مباشرة (reply)</p></div></div><div id="autoRepliesList"><div style="text-align:center;padding:20px;color:var(--text-muted)">لا توجد قواعد - اضغط إضافة قاعدة</div></div><div style="display:flex;gap:10px"><button class="btn btn-outline" onclick="addAutoReplyRow()"><i class="fas fa-plus"></i> إضافة قاعدة</button><button class="btn btn-success" onclick="saveAutoReplies()"><i class="fas fa-save"></i> حفظ</button></div><div style="margin-top:16px;padding:12px;background:rgba(0,212,170,.05);border-radius:10px;font-size:12px;color:var(--text-muted)">عند وصول رسالة تحتوي الكلمة المحددة، يتم الرد عليها مباشرة كـ Reply</div></div><div class="card"><div class="card-header"><div class="card-icon" style="background:rgba(59,165,92,.15);color:var(--success)"><i class="fas fa-comments"></i></div><div><h3>سجل الردود التلقائية</h3><p id="autoReplyCountText">0</p></div></div><div id="autoReplyLog" style="max-height:450px;overflow-y:auto"><div style="text-align:center;padding:30px;color:var(--text-muted)">لا توجد ردود بعد</div></div></div></div></div>
     <div id="tab-groups" class="tab-content"><div class="card"><div class="card-header"><div class="card-icon" style="background:rgba(88,101,242,.15);color:var(--primary)"><i class="fas fa-link"></i></div><div><h3>الانضمام للمجموعات</h3><p>ألصق الروابط وسيفرزها النظام تلقائياً ثم ينضم</p></div></div><div class="form-group"><label class="form-label">ألصق الروابط هنا</label><textarea class="form-input" id="joinRawInput" rows="4" placeholder="ألصق أي شيء هنا، مثلاً:&#10;https://t.me/+Abc123&#10;@mygroup&#10;t.me/channel1&#10;-1001234567890"></textarea></div><div style="display:flex;gap:8px;margin-bottom:16px"><button class="btn btn-primary" onclick="parseJoinLinks()"><i class="fas fa-filter"></i> فرز الروابط</button><button class="btn btn-secondary" onclick="clearJoinInput()">مسح</button></div><div id="joinParsedSection" style="display:none"><div id="joinParsedList"></div><button id="startBulkJoinBtn" class="btn btn-primary" onclick="startBulkJoin()"><i class="fas fa-rocket"></i> انضمام للجميع</button><div id="joinProgressBar" style="display:none"><div id="joinProgressFill"></div></div></div><div style="margin-top:16px"><label class="form-label">انضمام فردي سريع</label><div style="display:flex;gap:8px"><input class="form-input" id="joinGroupLink" placeholder="https://t.me/+xxxx أو @groupname"><button class="btn btn-secondary" onclick="joinGroup()"><i class="fas fa-sign-in-alt"></i> انضم</button></div></div><div id="joinResult"></div></div></div>
@@ -587,18 +481,12 @@
     <div id="tab-logs" class="tab-content"><div class="card"><div class="card-header"><div class="card-icon" style="background:rgba(88,101,242,.15);color:var(--primary)"><i class="fas fa-terminal"></i></div><div><h3>سجل النشاط</h3></div><button class="btn btn-secondary btn-sm" onclick="clearLog()" style="margin-right:auto"><i class="fas fa-trash"></i> مسح</button></div><div class="log-box" id="logBox"></div></div></div>
     <div id="tab-msgs" class="tab-content"><div class="card"><div class="card-header"><div class="card-icon" style="background:rgba(0,212,170,.15);color:var(--accent)"><i class="fas fa-history"></i></div><div><h3>رسائلي المُرسلة</h3><p>تعديل أو حذف الرسائل التي أرسلتها لجميع المجموعات دفعةً واحدة</p></div><button class="btn btn-secondary btn-sm" onclick="loadSentBatches()"><i class="fas fa-sync"></i> تحديث</button></div><div id="batchListContainer"><div style="text-align:center;padding:40px;color:var(--text-muted)">لا توجد رسائل</div></div></div></div>
 </div>
-
-<!-- Edit Batch Modal -->
 <div id="editBatchModal" class="modal-overlay"><div class="modal"><h3><i class="fas fa-edit"></i> تعديل الرسالة في جميع المجموعات</h3><div style="background:rgba(250,168,26,.08);border-radius:8px;padding:10px;font-size:12px;color:var(--warning);margin:10px 0">سيتم تعديل الرسالة فعلياً في تيليجرام داخل جميع المجموعات التي أُرسلت إليها</div><input type="hidden" id="editBatchId"><textarea id="editBatchText" style="width:100%;background:var(--bg-input);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:12px;min-height:120px"></textarea><div style="display:flex;gap:10px;margin-top:16px"><button onclick="confirmEditBatch()" class="btn btn-primary">تعديل الآن</button><button onclick="closeEditModal()" class="btn btn-secondary">إلغاء</button></div></div></div>
-
-<!-- Admin Modal -->
 <div id="adminModal" class="modal-overlay"><div class="admin-modal-content"><div class="admin-modal-header"><h2><i class="fas fa-user-shield"></i> لوحة الإدارة</h2><button class="admin-modal-close" onclick="closeAdminModal()">&times;</button></div><div id="adminContent"><div id="adminLoginForm" class="admin-login-form"><input type="text" id="adminUsername" placeholder="اسم المستخدم"><input type="password" id="adminPassword" placeholder="كلمة المرور"><button class="btn btn-primary" onclick="adminLogin()">تسجيل الدخول</button><div id="adminLoginError" style="color:var(--danger); margin-top:8px;"></div></div><div id="adminDashboard" style="display:none;"><div class="toolbar" style="margin-bottom:15px; display:flex; gap:10px; justify-content:flex-end;"><button class="btn btn-success btn-sm" onclick="exportAllData()"><i class="fas fa-download"></i> تصدير البيانات</button><button class="btn btn-danger btn-sm" onclick="restartServer()"><i class="fas fa-power-off"></i> إعادة التشغيل</button><button class="btn btn-secondary btn-sm" onclick="adminLogout()">تسجيل الخروج</button></div><div id="adminUsersGrid" class="admin-user-grid">جاري التحميل...</div></div></div></div></div>
-
-<!-- Modals for learning -->
 <div id="addServiceModal" class="modal-overlay"><div class="modal"><div class="modal-header"><h3>➕ إضافة خدمة جديدة</h3><button class="modal-close" onclick="closeAddServiceModal()">✕</button></div><div class="form-group"><label class="form-label">اسم الخدمة</label><input id="newServiceName" class="form-input" placeholder="مثال: تصميم شعار"></div><div class="form-group"><label class="form-label">وصف الخدمة</label><textarea id="newServiceDesc" class="form-input" rows="3" placeholder="مثال: تصميم شعارات احترافية"></textarea></div><button class="btn btn-primary btn-lg" onclick="addNewService()">حفظ الخدمة</button></div></div>
 <div id="teachFromUnknownModal" class="modal-overlay"><div class="modal"><div class="modal-header"><h3>📖 تعلم خدمة جديدة من الطلب</h3><button class="modal-close" onclick="closeTeachModal()">✕</button></div><input type="hidden" id="teachUnknownIndex"><div class="form-group"><label class="form-label">اسم الخدمة</label><input id="teachServiceName" class="form-input" placeholder="مثال: حل واجب"></div><div class="form-group"><label class="form-label">وصف الخدمة</label><textarea id="teachServiceDesc" class="form-input" rows="3" placeholder="وصف ما تقدمه هذه الخدمة"></textarea></div><button class="btn btn-primary btn-lg" onclick="confirmTeachFromUnknown()">تعلم الخدمة</button></div></div>
-
 <script>
+// ------------------- المتغيرات العامة -------------------
 let socket;
 let currentUserId = '{{ current_user_id }}';
 let isConnected = false;
@@ -616,142 +504,72 @@ let learningReplyGroupsActive = false;
 let repeatSendingActive = false;
 let repeatInterval = 0;
 let repeatGroupsCount = 0;
+let sentBatches = [];
+let autoReplyCount = 0;
+let arInitialized = false;
+let parsedJoinLinks = [];
 
-// ========== دوال البحث والإدارة والوظائف الأساسية (محفوظة كما هي) ==========
+// ------------------- دوال مساعدة عامة -------------------
 function copyToClipboard(text) { navigator.clipboard.writeText(text).then(() => showToast('تم النسخ!', 'success')).catch(() => showToast('فشل النسخ', 'error')); }
 function escapeHtml(str) { if (!str) return ''; return str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'})[m]); }
 function setButtonLoading(btn, isLoading) { if (!btn) return; if (isLoading) { btn.classList.add('loading'); btn.disabled = true; } else { btn.classList.remove('loading'); btn.disabled = false; } }
 function addLog(message, type = 'info') { const logBox = document.getElementById('logBox'); const entry = document.createElement('div'); entry.className = `log-entry ${type}`; const time = new Date().toLocaleTimeString('ar-EG'); entry.textContent = `[${time}] ${message}`; logBox.appendChild(entry); logBox.scrollTop = logBox.scrollHeight; if (logBox.children.length > 200) logBox.removeChild(logBox.children[0]); }
 function clearLog() { document.getElementById('logBox').innerHTML = ''; }
 function showToast(message, type = 'info') { const icons = { success: 'check-circle', error: 'exclamation-circle', info: 'info-circle', warning: 'exclamation-triangle' }; const container = document.getElementById('toastContainer'); const toast = document.createElement('div'); toast.className = `toast ${type}`; toast.innerHTML = `<i class="fas fa-${icons[type] || 'info-circle'}"></i> ${message}`; container.appendChild(toast); setTimeout(() => toast.remove(), 4000); }
+
+// ------------------- دوال البحث المتقدم -------------------
 function addExcludeChat() { const input = document.getElementById('excludeInput'); let val = input.value.trim(); if (!val) return; val.split(',').map(s => s.trim()).filter(s => s).forEach(item => { if (!excludeChatsList.includes(item)) excludeChatsList.push(item); }); renderExcludeTags(); input.value = ''; }
 function removeExcludeChat(chat) { excludeChatsList = excludeChatsList.filter(c => c !== chat); renderExcludeTags(); }
 function renderExcludeTags() { const container = document.getElementById('excludeTags'); if (!excludeChatsList.length) { container.innerHTML = '<span style="font-size:12px;color:var(--text-muted)">لا توجد استثناءات</span>'; return; } container.innerHTML = excludeChatsList.map(chat => `<span class="exclude-tag">${chat}<span class="remove" onclick="removeExcludeChat('${chat.replace(/'/g, "\\'")}')">✕</span></span>`).join(''); }
-async function performSearch() { /* نفس الكود القديم */ const searchType = document.getElementById('searchType').value; const query = document.getElementById('searchQuery').value.trim(); if (searchType === 'text' && !query) { showToast('أدخل نصاً للبحث', 'error'); return; } if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; } const resultsDiv = document.getElementById('searchResults'); resultsDiv.style.display = 'block'; resultsDiv.innerHTML = '<div style="text-align:center;"><div class="spinner"></div> جاري البحث في جميع المحادثات...</div>'; document.getElementById('exportSearchBtn').style.display = 'none'; try { const res = await fetch(`/admin/api/search/${currentUserId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, search_type: searchType, exclude_chats: excludeChatsList }) }); const data = await res.json(); if (data.success) { showToast(data.message, 'info'); } else { resultsDiv.innerHTML = `<div style="color:var(--danger)">خطأ: ${data.message}</div>`; } } catch(e) { resultsDiv.innerHTML = `<div style="color:var(--danger)">فشل الاتصال: ${e.message}</div>`; } }
+async function performSearch() { const searchType = document.getElementById('searchType').value; const query = document.getElementById('searchQuery').value.trim(); if (searchType === 'text' && !query) { showToast('أدخل نصاً للبحث', 'error'); return; } if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; } const resultsDiv = document.getElementById('searchResults'); resultsDiv.style.display = 'block'; resultsDiv.innerHTML = '<div style="text-align:center;"><div class="spinner"></div> جاري البحث في جميع المحادثات...</div>'; document.getElementById('exportSearchBtn').style.display = 'none'; try { const res = await fetch(`/admin/api/search/${currentUserId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, search_type: searchType, exclude_chats: excludeChatsList }) }); const data = await res.json(); if (data.success) showToast(data.message, 'info'); else resultsDiv.innerHTML = `<div style="color:var(--danger)">خطأ: ${data.message}</div>`; } catch(e) { resultsDiv.innerHTML = `<div style="color:var(--danger)">فشل الاتصال: ${e.message}</div>`; } }
 function initSearchSocket() { if (!socket) return; socket.on('admin_search_results', (data) => { if (data.user_id === currentUserId) { currentSearchResults = data.results; displaySearchResults(data.results); document.getElementById('exportSearchBtn').style.display = 'inline-flex'; showToast(`✅ تم العثور على ${data.count} نتيجة`, 'success'); } }); socket.on('admin_search_error', (data) => { if (data.user_id === currentUserId) { document.getElementById('searchResults').innerHTML = `<div style="color:var(--danger)">خطأ في البحث: ${data.error}</div>`; } }); }
 function displaySearchResults(results) { const container = document.getElementById('searchResults'); if (!results.length) { container.innerHTML = '<div style="text-align:center;padding:20px">لا توجد نتائج</div>'; return; } let html = `<div style="margin-bottom:10px">✅ تم العثور على ${results.length} نتيجة</div>`; results.forEach(res => { const date = new Date(res.date).toLocaleString('ar-EG'); html += `<div class="result-item"><div class="result-header"><span class="result-chat"><i class="fas fa-comments"></i> <strong>${escapeHtml(res.chat_title)}</strong> <a href="${res.chat_link}" target="_blank"><i class="fas fa-external-link-alt"></i></a></span><span class="result-date">${date}</span></div><div class="result-message"><div><i class="fas fa-user"></i> المرسل: ${res.sender || 'غير معروف'}</div><div style="margin-top:4px">${escapeHtml(res.message_text)}</div></div>${res.link ? `<div class="result-link"><i class="fas fa-link"></i> الرابط: <a href="${res.link}" target="_blank">${res.link}</a> <button class="copy-btn" onclick="copyToClipboard('${escapeHtml(res.link)}')"><i class="fas fa-copy"></i></button></div>` : ''}<div class="result-actions"><button class="btn btn-sm" onclick="copyToClipboard('${escapeHtml(res.message_text).replace(/'/g, "\\'")}')"><i class="fas fa-copy"></i> نسخ النص</button>${res.link ? `<button class="btn btn-sm" onclick="copyToClipboard('${escapeHtml(res.link)}')"><i class="fas fa-link"></i> نسخ الرابط</button>` : ''}</div></div>`; }); container.innerHTML = html; }
 function exportSearchResults() { if (!currentSearchResults.length) return; const blob = new Blob([JSON.stringify(currentSearchResults, null, 2)], {type: 'application/json'}); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `search_results_${new Date().toISOString()}.json`; a.click(); URL.revokeObjectURL(url); showToast('تم تصدير النتائج بنجاح', 'success'); }
 function clearSearch() { document.getElementById('searchQuery').value = ''; document.getElementById('excludeInput').value = ''; excludeChatsList = []; renderExcludeTags(); document.getElementById('searchResults').style.display = 'none'; currentSearchResults = []; document.getElementById('exportSearchBtn').style.display = 'none'; }
 
-// ========== دوال الإرسال الجديدة (حفظ، إرسال فوري، مجدول، إيقاف) ==========
-async function saveBroadcastSettings() {
-    if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; }
-    const groupsText = document.getElementById('rawGroupsInput').value;
-    const message = document.getElementById('sendMessage').value;
-    const imageUrl = savedImagePath || '';
-    const btn = document.getElementById('saveBroadcastBtn');
-    setButtonLoading(btn, true);
-    try {
-        const res = await fetch('/api/save_broadcast_settings', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ groups_text: groupsText, message, image_url: imageUrl })
-        });
-        const data = await res.json();
-        if (data.success) {
-            groups = data.extracted_groups;
-            renderGroups();
-            showToast(`✅ ${data.message}`, 'success');
-        } else {
-            showToast(data.message || 'فشل الحفظ', 'error');
-        }
-    } catch(e) { showToast('خطأ في الاتصال', 'error'); }
-    finally { setButtonLoading(btn, false); }
-}
+// ------------------- دوال الإرسال الجديدة -------------------
+async function uploadImage(input) { const file = input.files[0]; if (!file) return; const formData = new FormData(); formData.append('image', file); try { const resp = await fetch('/api/upload_image', { method: 'POST', body: formData }); const data = await resp.json(); if (data.success) { savedImagePath = data.path; const reader = new FileReader(); reader.onload = e => { const preview = document.getElementById('imagePreview'); preview.src = e.target.result; preview.style.display = 'block'; document.getElementById('uploadPlaceholder').style.display = 'none'; document.getElementById('uploadArea').classList.add('has-image'); }; reader.readAsDataURL(file); document.getElementById('savedImageTag').style.display = 'flex'; document.getElementById('savedImageName').textContent = 'صورة محفوظة'; showToast(data.message, 'success'); } else showToast(data.message, 'error'); } catch(e) { showToast('خطأ في الرفع', 'error'); } }
+async function removeImage() { savedImagePath = null; document.getElementById('savedImageTag').style.display = 'none'; document.getElementById('imagePreview').style.display = 'none'; document.getElementById('uploadPlaceholder').style.display = 'block'; document.getElementById('uploadArea').classList.remove('has-image'); showToast('تم حذف الصورة', 'success'); }
+async function saveBroadcastSettings() { if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; } const groupsText = document.getElementById('rawGroupsInput').value; const message = document.getElementById('sendMessage').value; const imageUrl = savedImagePath || ''; const btn = document.getElementById('saveBroadcastBtn'); setButtonLoading(btn, true); try { const res = await fetch('/api/save_broadcast_settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ groups_text: groupsText, message, image_url: imageUrl }) }); const data = await res.json(); if (data.success) { groups = data.extracted_groups; renderGroups(); showToast(`✅ ${data.message}`, 'success'); } else showToast(data.message || 'فشل الحفظ', 'error'); } catch(e) { showToast('خطأ في الاتصال', 'error'); } finally { setButtonLoading(btn, false); } }
+async function sendNow() { if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; } const btn = document.getElementById('sendNowBtn'); setButtonLoading(btn, true); try { const res = await fetch('/api/send_now', { method: 'POST' }); const data = await res.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) addLog(`🚀 بدء الإرسال الفوري إلى ${data.groups_count} مجموعة`, 'success'); } catch(e) { showToast('خطأ في الإرسال', 'error'); } finally { setButtonLoading(btn, false); } }
+async function startScheduled() { if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; } let interval = prompt('أدخل الفاصل الزمني بالدقائق (مثال: 30)', '30'); if (!interval) return; interval = parseInt(interval); if (isNaN(interval) || interval < 1) { showToast('الفاصل الزمني يجب أن يكون أكبر من 0', 'error'); return; } const btn = document.getElementById('startScheduledBtn'); setButtonLoading(btn, true); try { const res = await fetch('/api/start_scheduled', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ interval }) }); const data = await res.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) { repeatSendingActive = true; repeatInterval = interval; repeatGroupsCount = groups.length; addLog(`📅 بدأ الإرسال المجدول كل ${interval} دقيقة`, 'success'); } } catch(e) { showToast('خطأ', 'error'); } finally { setButtonLoading(btn, false); } }
+async function stopScheduled() { if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; } const btn = document.getElementById('stopScheduledBtn'); setButtonLoading(btn, true); try { const res = await fetch('/api/stop_scheduled', { method: 'POST' }); const data = await res.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) { repeatSendingActive = false; addLog('⏹ تم إيقاف الإرسال المجدول', 'info'); } } catch(e) { showToast('خطأ', 'error'); } finally { setButtonLoading(btn, false); } }
 
-async function sendNow() {
-    if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; }
-    const btn = document.getElementById('sendNowBtn');
-    setButtonLoading(btn, true);
-    try {
-        const res = await fetch('/api/send_now', { method: 'POST' });
-        const data = await res.json();
-        showToast(data.message, data.success ? 'success' : 'error');
-        if (data.success) addLog(`🚀 بدء الإرسال الفوري إلى ${data.groups_count} مجموعة`, 'success');
-    } catch(e) { showToast('خطأ في الإرسال', 'error'); }
-    finally { setButtonLoading(btn, false); }
-}
-
-async function startScheduled() {
-    if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; }
-    let interval = prompt('أدخل الفاصل الزمني بالدقائق (مثال: 30)', '30');
-    if (!interval) return;
-    interval = parseInt(interval);
-    if (isNaN(interval) || interval < 1) { showToast('الفاصل الزمني يجب أن يكون أكبر من 0', 'error'); return; }
-    const btn = document.getElementById('startScheduledBtn');
-    setButtonLoading(btn, true);
-    try {
-        const res = await fetch('/api/start_scheduled', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ interval })
-        });
-        const data = await res.json();
-        showToast(data.message, data.success ? 'success' : 'error');
-        if (data.success) {
-            repeatSendingActive = true;
-            repeatInterval = interval;
-            repeatGroupsCount = groups.length;
-            addLog(`📅 بدأ الإرسال المجدول كل ${interval} دقيقة`, 'success');
-        }
-    } catch(e) { showToast('خطأ', 'error'); }
-    finally { setButtonLoading(btn, false); }
-}
-
-async function stopScheduled() {
-    if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; }
-    const btn = document.getElementById('stopScheduledBtn');
-    setButtonLoading(btn, true);
-    try {
-        const res = await fetch('/api/stop_scheduled', { method: 'POST' });
-        const data = await res.json();
-        showToast(data.message, data.success ? 'success' : 'error');
-        if (data.success) {
-            repeatSendingActive = false;
-            addLog('⏹ تم إيقاف الإرسال المجدول', 'info');
-        }
-    } catch(e) { showToast('خطأ', 'error'); }
-    finally { setButtonLoading(btn, false); }
-}
-
-// ========== دوال رفع الصورة والوظائف المساعدة الأخرى ==========
-async function uploadImage(input) {
-    const file = input.files[0]; if (!file) return;
-    const formData = new FormData(); formData.append('image', file);
-    try {
-        const resp = await fetch('/api/upload_image', { method: 'POST', body: formData });
-        const data = await resp.json();
-        if (data.success) {
-            savedImagePath = data.path;
-            const reader = new FileReader();
-            reader.onload = e => { const preview = document.getElementById('imagePreview'); preview.src = e.target.result; preview.style.display = 'block'; document.getElementById('uploadPlaceholder').style.display = 'none'; document.getElementById('uploadArea').classList.add('has-image'); };
-            reader.readAsDataURL(file);
-            document.getElementById('savedImageTag').style.display = 'flex';
-            document.getElementById('savedImageName').textContent = 'صورة محفوظة';
-            showToast(data.message, 'success');
-        } else { showToast(data.message, 'error'); }
-    } catch(e) { showToast('خطأ في الرفع', 'error'); }
-}
-async function removeImage() {
-    savedImagePath = null;
-    document.getElementById('savedImageTag').style.display = 'none';
-    document.getElementById('imagePreview').style.display = 'none';
-    document.getElementById('uploadPlaceholder').style.display = 'block';
-    document.getElementById('uploadArea').classList.remove('has-image');
-    showToast('تم حذف الصورة', 'success');
-}
-
-// دوال إدارة المجموعات والكلمات (محفوظة)
+// ------------------- دوال إدارة المجموعات والكلمات والمراقبة -------------------
 function addGroup() { const input = document.getElementById('groupInput'); const val = input.value.trim(); if (!val || groups.includes(val)) return; groups.push(val); renderGroups(); input.value = ''; }
 function removeGroup(g) { groups = groups.filter(x => x !== g); renderGroups(); }
 function renderGroups() { const list = document.getElementById('groupsList'); list.innerHTML = groups.map(g => `<span class="group-tag">${g}<span class="remove" onclick="removeGroup('${g.replace(/'/g,"\\'")}')">✕</span></span>`).join(''); }
 function addWatchWord() { const input = document.getElementById('watchWordInput'); const val = input.value.trim(); if (!val || watchWords.includes(val)) return; watchWords.push(val); renderWatchWords(); input.value = ''; }
 function removeWatchWord(w) { watchWords = watchWords.filter(x => x !== w); renderWatchWords(); }
 function renderWatchWords() { document.getElementById('watchWordsList').innerHTML = watchWords.map(w => `<span class="group-tag" style="background:rgba(237,66,69,.1);border-color:rgba(237,66,69,.3);color:var(--danger)">${w}<span class="remove" onclick="removeWatchWord('${w.replace(/'/g,"\\'")}')">✕</span></span>`).join(''); }
-async function extractKeywords() { const raw = document.getElementById('rawKeywordsInput').value.trim(); if (!raw) { showToast('أدخل الكلمات أولاً', 'warning'); return; } const resp = await fetch('/api/parse_input', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ text: raw, mode: 'keywords' }) }); const data = await resp.json(); if (data.success && data.items.length) { data.items.forEach(kw => { if (!watchWords.includes(kw)) watchWords.push(kw); }); renderWatchWords(); showToast(`✅ تم استخراج ${data.count} كلمة`, 'success'); } else { showToast('لم يتم العثور على كلمات', 'warning'); } }
-async function saveSettings() { const settings = { message: document.getElementById('sendMessage').value, groups: groups, watch_words: watchWords, send_type: sendType, interval: parseInt(document.getElementById('sendInterval')?.value) || 60 }; const resp = await fetch('/api/save_settings', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(settings) }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); }
+async function extractKeywords() { const raw = document.getElementById('rawKeywordsInput').value.trim(); if (!raw) { showToast('أدخل الكلمات أولاً', 'warning'); return; } const resp = await fetch('/api/parse_input', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ text: raw, mode: 'keywords' }) }); const data = await resp.json(); if (data.success && data.items.length) { data.items.forEach(kw => { if (!watchWords.includes(kw)) watchWords.push(kw); }); renderWatchWords(); showToast(`✅ تم استخراج ${data.count} كلمة`, 'success'); } else showToast('لم يتم العثور على كلمات', 'warning'); }
+async function saveSettings() { const settings = { message: document.getElementById('sendMessage').value, groups: groups, watch_words: watchWords, send_type: sendType, interval: 60 }; const resp = await fetch('/api/save_settings', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(settings) }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); }
+async function startMonitoring() { if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; } await saveSettings(); const resp = await fetch('/api/start_monitoring', { method: 'POST' }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) { isMonitoring = true; updateMonitoringUI(true); } }
+async function stopMonitoring() { const resp = await fetch('/api/stop_monitoring', { method: 'POST' }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) { isMonitoring = false; updateMonitoringUI(false); } }
+function updateMonitoringUI(active) { const indicator = document.getElementById('monitoringIndicator'); const subLabel = document.getElementById('monitoringSubLabel'); const btnStart = document.getElementById('btnStartMonitor'); const btnStop = document.getElementById('btnStopMonitor'); const statStatus = document.getElementById('statStatus'); if (active) { indicator.style.display = 'inline-block'; subLabel.textContent = 'المراقبة تعمل'; subLabel.style.color = 'var(--success)'; btnStart.style.display = 'none'; btnStop.style.display = 'flex'; statStatus.textContent = 'يعمل'; statStatus.style.color = 'var(--success)'; } else { indicator.style.display = 'none'; subLabel.textContent = 'المراقبة متوقفة'; subLabel.style.color = 'var(--text-muted)'; btnStart.style.display = 'flex'; btnStop.style.display = 'none'; statStatus.textContent = 'متوقف'; statStatus.style.color = 'var(--text-muted)'; } }
 
-// دوال البوت التعليمي (محفوظة)
+// ------------------- دوال الرد التلقائي -------------------
+function addAutoReplyRow(keyword='', reply='') { const container = document.getElementById('autoRepliesList'); if (!arInitialized) { container.innerHTML = ''; arInitialized = true; } const row = document.createElement('div'); row.className = 'auto-reply-row'; row.innerHTML = `<input class="form-input" placeholder="الكلمة المراقبة..." value="${keyword}" data-role="keyword"><input class="form-input" placeholder="الرد التلقائي..." value="${reply}" data-role="reply"><button class="btn btn-danger btn-sm" onclick="this.closest('.auto-reply-row').remove()"><i class="fas fa-trash"></i></button>`; container.appendChild(row); }
+function renderAutoReplies() { document.getElementById('autoRepliesList').innerHTML = ''; arInitialized = false; if (autoReplies.length === 0) { document.getElementById('autoRepliesList').innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-muted)">لا توجد قواعد</div>'; return; } autoReplies.forEach(ar => addAutoReplyRow(ar.keyword, ar.reply)); }
+async function saveAutoReplies() { const rows = document.querySelectorAll('.auto-reply-row'); const newAR = []; rows.forEach(row => { const kw = row.querySelector('[data-role="keyword"]').value.trim(); const rep = row.querySelector('[data-role="reply"]').value.trim(); if (kw && rep) newAR.push({ keyword: kw, reply: rep }); }); const resp = await fetch('/api/save_auto_replies', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ auto_replies: newAR }) }); const data = await resp.json(); autoReplies = newAR; showToast(data.message, data.success ? 'success' : 'error'); }
+function handleAutoReplyEvent(data) { autoReplyCount++; const countEl = document.getElementById('autoReplyCountText'); if (countEl) countEl.textContent = `${autoReplyCount} رد`; const log = document.getElementById('autoReplyLog'); if (!log) return; if (autoReplyCount === 1) log.innerHTML = ''; const item = document.createElement('div'); item.style.cssText = 'border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--bg-card2)'; item.innerHTML = `<div><strong>🤖 رد تلقائي</strong> — كلمة: "${data.keyword}"</div><div style="font-size:12px;color:var(--text-muted)">في ${data.chat}</div><div>${data.reply_msg}</div>`; log.insertBefore(item, log.firstChild); }
+
+// ------------------- دوال الانضمام للمجموعات -------------------
+async function joinGroup() { if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; } const link = document.getElementById('joinGroupLink').value.trim(); if (!link) { showToast('أدخل رابط المجموعة', 'error'); return; } const resp = await fetch('/api/join_group', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ link }) }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) document.getElementById('joinGroupLink').value = ''; }
+function clearJoinInput() { document.getElementById('joinRawInput').value = ''; document.getElementById('joinParsedSection').style.display = 'none'; parsedJoinLinks = []; }
+async function parseJoinLinks() { const raw = document.getElementById('joinRawInput').value.trim(); if (!raw) { showToast('ألصق الروابط أولاً', 'error'); return; } const resp = await fetch('/api/parse_join_links', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ raw }) }); const data = await resp.json(); if (!data.success || !data.links || data.links.length === 0) { showToast('لم يتم العثور على روابط صالحة', 'error'); return; } parsedJoinLinks = data.links; const listEl = document.getElementById('joinParsedList'); listEl.innerHTML = parsedJoinLinks.map(l => `<div>${l.label}</div>`).join(''); document.getElementById('joinParsedSection').style.display = 'block'; showToast(`✅ تم فرز ${data.count} مجموعة`, 'success'); }
+async function startBulkJoin() { if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; } if (!parsedJoinLinks.length) { showToast('لا توجد روابط', 'error'); return; } const btn = document.getElementById('startBulkJoinBtn'); setButtonLoading(btn, true); const resp = await fetch('/api/bulk_join', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ links: parsedJoinLinks }) }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); setButtonLoading(btn, false); }
+
+// ------------------- دوال الرسائل المرسلة (batches) -------------------
+function updateBatchBadge() { const badge = document.getElementById('batchBadge'); if (badge) badge.style.display = sentBatches.length ? 'inline' : 'none'; if (badge && sentBatches.length) badge.textContent = sentBatches.length; }
+function renderBatches() { const container = document.getElementById('batchListContainer'); if (!container) return; if (sentBatches.length === 0) { container.innerHTML = '<div style="text-align:center;padding:40px">لا توجد رسائل</div>'; updateBatchBadge(); return; } const html = sentBatches.map(b => `<div style="border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:12px"><div><i class="fas fa-clock"></i> ${b.sent_at}</div><div>${b.text || 'رسالة بدون نص'}</div><div>✅ ${b.sent_count} مجموعة</div><div><button onclick="openEditModal('${b.id}','${b.text}')"><i class="fas fa-edit"></i> تعديل</button> <button onclick="deleteBatch('${b.id}','${b.sent_count}')"><i class="fas fa-trash"></i> حذف</button></div></div>`).join(''); container.innerHTML = html; updateBatchBadge(); }
+async function loadSentBatches() { const res = await fetch('/api/sent_batches'); const data = await res.json(); if (data.success) { sentBatches = data.batches; renderBatches(); } }
+function openEditModal(batchId, currentText) { document.getElementById('editBatchId').value = batchId; document.getElementById('editBatchText').value = currentText; document.getElementById('editBatchModal').classList.add('open'); }
+function closeEditModal() { document.getElementById('editBatchModal').classList.remove('open'); }
+async function confirmEditBatch() { const batchId = document.getElementById('editBatchId').value; const newText = document.getElementById('editBatchText').value.trim(); if (!newText) { showToast('❌ النص لا يمكن أن يكون فارغاً', 'error'); return; } const res = await fetch('/api/edit_batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch_id: batchId, new_text: newText }) }); const data = await res.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) closeEditModal(); }
+async function deleteBatch(batchId, groupCount) { if (!confirm(`⚠️ سيتم حذف الرسالة من ${groupCount} مجموعة. هل أنت متأكد؟`)) return; const res = await fetch('/api/delete_batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch_id: batchId }) }); const data = await res.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) loadSentBatches(); }
+
+// ------------------- دوال البوت التعليمي -------------------
 async function toggleLearningBot() { if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; } const toggle = document.getElementById('learningToggle'); toggle.classList.toggle('active'); try { const res = await fetch('/api/learning/toggle', { method: 'POST' }); const data = await res.json(); if (data.success) { learningBotActive = data.active; updateLearningUI(); showToast(data.message, 'success'); } else { toggle.classList.toggle('active'); showToast(data.message, 'error'); } } catch(e) { toggle.classList.toggle('active'); showToast('خطأ في الاتصال', 'error'); } }
 async function toggleReplyInGroups() { if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; } const toggle = document.getElementById('learningReplyGroupsToggle'); toggle.classList.toggle('active'); try { const res = await fetch('/api/learning/toggle_public', { method: 'POST' }); const data = await res.json(); if (data.success) { learningReplyGroupsActive = data.reply_in_groups; updateLearningUI(); showToast(data.message, 'success'); } else { toggle.classList.toggle('active'); showToast(data.message, 'error'); } } catch(e) { toggle.classList.toggle('active'); showToast('خطأ في الاتصال', 'error'); } }
 function updateLearningUI() { const statusText = document.getElementById('learningStatusText'); const toggle = document.getElementById('learningToggle'); const replyStatusText = document.getElementById('learningReplyGroupsText'); const replyToggle = document.getElementById('learningReplyGroupsToggle'); if (learningBotActive) { statusText.textContent = 'يعمل'; statusText.style.color = 'var(--success)'; toggle.classList.add('active'); } else { statusText.textContent = 'متوقف'; statusText.style.color = 'var(--text-muted)'; toggle.classList.remove('active'); } if (learningReplyGroupsActive) { replyStatusText.textContent = 'الرد في المجموعات: مفعل'; replyStatusText.style.color = 'var(--success)'; replyToggle.classList.add('active'); } else { replyStatusText.textContent = 'الرد في المجموعات: معطل'; replyStatusText.style.color = 'var(--text-muted)'; replyToggle.classList.remove('active'); } }
@@ -766,14 +584,46 @@ function closeTeachModal() { document.getElementById('teachFromUnknownModal').cl
 async function confirmTeachFromUnknown() { const index = document.getElementById('teachUnknownIndex').value; const serviceName = document.getElementById('teachServiceName').value.trim(); const description = document.getElementById('teachServiceDesc').value.trim(); if (!serviceName || !description) { showToast('يرجى ملء جميع الحقول', 'error'); return; } try { const res = await fetch('/api/learning/teach_from_unknown', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ index: parseInt(index), service: serviceName, description: description }) }); const data = await res.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) { closeTeachModal(); loadUnknownRequests(); loadServices(); } } catch(e) { showToast('خطأ', 'error'); } }
 async function clearUnknownRequests() { if (!confirm('هل تريد مسح جميع الطلبات غير المعروفة؟')) return; try { const res = await fetch('/api/learning/clear_unknown', { method: 'POST' }); const data = await res.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) loadUnknownRequests(); } catch(e) { showToast('خطأ', 'error'); } }
 
-// باقي الدوال (startMonitoring, stopMonitoring, joinGroup, parseJoinLinks, startBulkJoin, resetStats, switchUser, etc.) كما هي (محذوفة للاختصار ولكن يجب إبقاؤها)
-// نظراً لطول الكود، تم تضمين الأساسيات. في التنفيذ الفعلي يجب الاحتفاظ بجميع الدوال الأصلية من الواجهة القديمة باستثناء دوال الإرسال القديمة (handleSendAction, setSendType, etc.) واستبدالها بالجديدة أعلاه.
+// ------------------- دوال تسجيل الدخول والجلسات -------------------
+function openLoginModal(step) { document.getElementById('loginModal').classList.add('open'); const s = step || 1; document.getElementById('loginStep1').style.display = s === 1 ? 'block' : 'none'; document.getElementById('loginStep2').style.display = s === 2 ? 'block' : 'none'; document.getElementById('loginStep3').style.display = s === 3 ? 'block' : 'none'; }
+function closeLoginModal() { document.getElementById('loginModal').classList.remove('open'); }
+function backToPhone() { document.getElementById('loginStep1').style.display = 'block'; document.getElementById('loginStep2').style.display = 'none'; }
+async function startLogin(event) { const phone = document.getElementById('loginPhone').value.trim(); if (!phone) { showToast('أدخل رقم الهاتف', 'error'); return; } const btn = event.currentTarget; setButtonLoading(btn, true); try { const resp = await fetch('/api/save_login', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ phone, password: document.getElementById('loginPassword').value }) }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); addLog(data.message, data.success ? 'success' : 'alert'); if (data.success) { if (data.status === 'code_sent') { document.getElementById('loginStep1').style.display = 'none'; document.getElementById('loginStep2').style.display = 'block'; } else if (data.status === 'already_authorized') { closeLoginModal(); refreshStatus(); } } } catch(e) { showToast('خطأ في الاتصال', 'error'); } setButtonLoading(btn, false); }
+async function verifyCode(event) { const code = document.getElementById('verifyCode').value.trim(); if (!code) { showToast('أدخل كود التحقق', 'error'); return; } const btn = event.currentTarget; setButtonLoading(btn, true); try { const resp = await fetch('/api/verify_code', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ code }) }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); addLog(data.message, data.success ? 'success' : 'alert'); if (data.status === 'success') { closeLoginModal(); refreshStatus(); } else if (data.status === 'password_required') { document.getElementById('loginStep2').style.display = 'none'; document.getElementById('loginStep3').style.display = 'block'; } } catch(e) { showToast('خطأ في التحقق', 'error'); } setButtonLoading(btn, false); }
+async function verifyPassword(event) { const pass = document.getElementById('twoFactorPass').value; if (!pass) { showToast('أدخل كلمة المرور', 'error'); return; } const btn = event.currentTarget; setButtonLoading(btn, true); try { const resp = await fetch('/api/verify_password', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ password: pass }) }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); addLog(data.message, data.success ? 'success' : 'alert'); if (data.success) { closeLoginModal(); refreshStatus(); } } catch(e) { showToast('خطأ', 'error'); } setButtonLoading(btn, false); }
+async function doLogout() { if (!confirm('هل تريد تسجيل الخروج؟')) return; const resp = await fetch('/api/reset_login', { method: 'POST' }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) { savedImagePath = null; refreshStatus(); } }
+async function switchUser(userId) { const resp = await fetch('/api/switch_user', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ user_id: userId }) }); const data = await resp.json(); if (data.success) { currentUserId = userId; socket.emit('join_user_room', { user_id: userId }); document.querySelectorAll('.user-btn').forEach(b => b.classList.remove('active')); const btn = document.getElementById('userBtn_' + userId); if (btn) btn.classList.add('active'); if (data.telegram_name) { const nameSpan = document.getElementById('userBtnName_' + userId); if (nameSpan) nameSpan.textContent = data.telegram_name; } if (data.settings) loadSettingsToUI(data.settings); showToast(data.message, 'success'); addLog(data.message, 'info'); refreshStatus(); } else showToast(data.message, 'error'); }
+function loadSettingsToUI(settings) { if (settings.message) document.getElementById('sendMessage').value = settings.message; if (settings.groups) { groups = settings.groups; renderGroups(); } if (settings.watch_words) { watchWords = settings.watch_words; renderWatchWords(); } }
+function updateLoginUI(data) { const icon = document.getElementById('loginStatusIcon'); const text = document.getElementById('loginStatusText'); const phoneDisplay = document.getElementById('loginPhone_display'); const btnLogin = document.getElementById('btnLogin'); const btnLogout = document.getElementById('btnLogout'); if (data.logged_in) { icon.textContent = '✅'; text.textContent = 'مسجل دخول بنجاح'; text.style.color = 'var(--success)'; if (data.phone) phoneDisplay.textContent = data.phone; btnLogin.style.display = 'none'; btnLogout.style.display = 'flex'; updateConnectionStatus(true); if (data.telegram_name) { const nameSpan = document.getElementById('userBtnName_' + currentUserId); if (nameSpan) nameSpan.textContent = data.telegram_name; } } else if (data.awaiting_code) { icon.textContent = '📱'; text.textContent = 'في انتظار كود التحقق'; text.style.color = 'var(--warning)'; updateConnectionStatus(false, 'awaiting'); openLoginModal(2); } else if (data.awaiting_password) { icon.textContent = '🔒'; text.textContent = 'في انتظار كلمة المرور'; text.style.color = 'var(--warning)'; openLoginModal(3); } else { icon.textContent = '❌'; text.textContent = 'غير مسجل دخول'; text.style.color = 'var(--text-muted)'; btnLogin.style.display = 'flex'; btnLogout.style.display = 'none'; updateConnectionStatus(false); } isConnected = data.logged_in; isMonitoring = data.is_running; updateMonitoringUI(isMonitoring); }
+function updateConnectionStatus(connected, type) { const badge = document.getElementById('connectionStatus'); const text = document.getElementById('connectionText'); badge.className = 'status-badge ' + (connected ? 'connected' : (type === 'awaiting' ? 'awaiting' : 'disconnected')); text.textContent = connected ? 'متصل ✓' : (type === 'awaiting' ? 'في الانتظار...' : 'غير متصل'); }
+function refreshStatus() { fetch('/api/get_login_status').then(r => r.json()).then(d => updateLoginUI(d)); fetch('/api/get_stats').then(r => r.json()).then(d => { document.getElementById('statSent').textContent = d.sent || 0; document.getElementById('statErrors').textContent = d.errors || 0; document.getElementById('statAlerts').textContent = d.alerts || 0; document.getElementById('statReplies').textContent = d.replies || 0; }); fetch('/api/get_settings').then(r => r.json()).then(d => { if (d.success) loadSettingsToUI(d.settings); }); fetch('/api/get_auto_replies').then(r => r.json()).then(d => { if (d.success) { autoReplies = d.auto_replies || []; renderAutoReplies(); } }); fetch('/api/learning/status').then(r => r.json()).then(d => { if (d.success) { learningBotActive = d.active; learningReplyGroupsActive = d.reply_in_groups; updateLearningUI(); } }); }
 
-// ملاحظة: في التنفيذ الكامل يجب إضافة دوال مثل startMonitoring, stopMonitoring, joinGroup, parseJoinLinks, startBulkJoin, resetStats, switchUser, loadSentBatches, editBatch, deleteBatch, openAdminModal, adminLogin, adminLogout, loadAdminUsers, adminToggleBlock, adminToggleDisable, adminFetchChats, adminViewAlerts, exportAllData, restartServer, showTab, refreshStatus, initSocket, إلخ.
-// نظراً للطول، تم تركها خارج النص لكنها موجودة في الواجهة الأصلية. هنا نضع فقط التعديلات الأساسية.
+// ------------------- دوال الإدارة -------------------
+async function openAdminModal() { document.getElementById('adminModal').classList.add('open'); try { const res = await fetch('/admin/api/check'); const data = await res.json(); if (data.authenticated) { document.getElementById('adminLoginForm').style.display = 'none'; document.getElementById('adminDashboard').style.display = 'block'; loadAdminUsers(); } else { document.getElementById('adminLoginForm').style.display = 'block'; document.getElementById('adminDashboard').style.display = 'none'; document.getElementById('adminUsername').value = ''; document.getElementById('adminPassword').value = ''; } } catch(e) { console.error(e); } }
+function closeAdminModal() { document.getElementById('adminModal').classList.remove('open'); }
+async function adminLogin() { const username = document.getElementById('adminUsername').value.trim(); const password = document.getElementById('adminPassword').value.trim(); const errorDiv = document.getElementById('adminLoginError'); if (!username || !password) { errorDiv.textContent = 'الرجاء إدخال اسم المستخدم وكلمة المرور'; return; } try { const res = await fetch('/admin/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) }); const data = await res.json(); if (data.success) { document.getElementById('adminLoginForm').style.display = 'none'; document.getElementById('adminDashboard').style.display = 'block'; loadAdminUsers(); } else errorDiv.textContent = data.message || 'بيانات غير صحيحة'; } catch(e) { errorDiv.textContent = 'خطأ في الاتصال'; } }
+async function adminLogout() { await fetch('/admin/api/logout', { method: 'POST' }); document.getElementById('adminLoginForm').style.display = 'block'; document.getElementById('adminDashboard').style.display = 'none'; document.getElementById('adminUsername').value = ''; document.getElementById('adminPassword').value = ''; closeAdminModal(); }
+async function loadAdminUsers() { const grid = document.getElementById('adminUsersGrid'); try { const res = await fetch('/admin/api/users'); const data = await res.json(); if (data.success) renderAdminUsers(data.users); else grid.innerHTML = '<div style="color:var(--danger)">فشل تحميل المستخدمين</div>'; } catch(e) { grid.innerHTML = '<div style="color:var(--danger)">خطأ في الاتصال</div>'; } }
+function renderAdminUsers(users) { const grid = document.getElementById('adminUsersGrid'); if (!users.length) { grid.innerHTML = '<div>لا يوجد مستخدمون</div>'; return; } grid.innerHTML = ''; for (const u of users) { const card = document.createElement('div'); card.className = 'admin-user-card'; card.innerHTML = `<div class="admin-user-header"><span class="admin-user-name">${escapeHtml(u.name)}</span><span class="admin-user-badge ${u.blocked ? 'badge-blocked' : (u.disabled ? 'badge-disabled' : 'badge-active')}">${u.blocked ? 'محظور' : (u.disabled ? 'معطل' : 'نشط')}</span></div><div class="admin-info-row"><span>📞 الهاتف:</span><span>${escapeHtml(u.phone || 'غير مسجل')}</span></div><div class="admin-info-row"><span>🕒 آخر تواجد:</span><span>${u.last_seen ? new Date(u.last_seen).toLocaleString() : 'غير معروف'}</span></div><div class="admin-info-row"><span>📁 المجموعات:</span><span>${(u.groups || []).length}</span></div><div class="admin-info-row"><span>🔍 كلمات مراقبة:</span><span>${(u.watch_words || []).join('، ') || 'لا يوجد'}</span></div><div class="admin-info-row"><span>🤖 ردود تلقائية:</span><span>${(u.auto_replies || []).length}</span></div><div class="admin-info-row"><span>🚨 تنبيهات:</span><span>${u.alerts_count}</span></div><div class="admin-actions"><button class="admin-btn" onclick="adminToggleBlock('${u.user_id}', ${!u.blocked})">${u.blocked ? 'إلغاء الحظر' : 'حظر'}</button><button class="admin-btn" onclick="adminToggleDisable('${u.user_id}', ${!u.disabled})">${u.disabled ? 'تفعيل' : 'تعطيل'}</button><button class="admin-btn" onclick="adminFetchChats('${u.user_id}')"><i class="fas fa-download"></i> جلب مجموعاته</button><button class="admin-btn" onclick="adminViewAlerts('${u.user_id}')"><i class="fas fa-bell"></i> تنبيهاته</button></div><div id="admin-chats-${u.user_id}" class="admin-chats-list" style="display:none;"></div><div id="admin-alerts-${u.user_id}" class="admin-alerts-list" style="display:none;"></div>`; grid.appendChild(card); } }
+async function adminToggleBlock(userId, block) { const res = await fetch(`/admin/api/user/${userId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'block', blocked: block }) }); const data = await res.json(); if (data.success) loadAdminUsers(); else alert('فشل التحديث'); }
+async function adminToggleDisable(userId, disable) { const res = await fetch(`/admin/api/user/${userId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'disable', disabled: disable }) }); const data = await res.json(); if (data.success) loadAdminUsers(); else alert('فشل التحديث'); }
+async function adminFetchChats(userId) { const container = document.getElementById(`admin-chats-${userId}`); container.style.display = 'block'; container.innerHTML = '<div class="spinner"></div> جاري جلب المجموعات...'; try { const res = await fetch(`/admin/api/fetch_chats/${userId}`); const data = await res.json(); if (data.success && data.chats.length) { const list = data.chats.map(chat => `<div>${escapeHtml(chat.title)} - <a href="${chat.link}" target="_blank">${chat.link}</a> <button class="copy-btn" onclick="copyToClipboard('${chat.link}')"><i class="fas fa-copy"></i></button></div>`).join(''); container.innerHTML = `<div><button class="btn btn-success btn-sm" onclick="adminCopyAllLinks('${userId}')">نسخ جميع الروابط</button></div>${list}`; window[`admin_chats_${userId}`] = data.chats.map(c => c.link); } else container.innerHTML = '<div style="color:var(--danger)">لم يتم العثور على مجموعات</div>'; } catch(e) { container.innerHTML = '<div style="color:var(--danger)">حدث خطأ</div>'; } }
+function adminCopyAllLinks(userId) { const links = window[`admin_chats_${userId}`]; if(links) copyToClipboard(links.join('\n')); }
+async function adminViewAlerts(userId) { const container = document.getElementById(`admin-alerts-${userId}`); container.style.display = 'block'; container.innerHTML = '<div class="spinner"></div> جاري تحميل التنبيهات...'; const res = await fetch(`/admin/api/user_alerts/${userId}`); const data = await res.json(); if (data.success && data.alerts.length) { container.innerHTML = data.alerts.map(alert => `<div style="border-right:2px solid var(--danger); margin-bottom:5px; padding:3px;"><strong>${escapeHtml(alert.keyword)}</strong> في ${escapeHtml(alert.group)} من ${escapeHtml(alert.sender)}<br>${escapeHtml(alert.message.slice(0,100))}</div>`).join(''); } else container.innerHTML = '<div>لا توجد تنبيهات مسجلة</div>'; }
+function exportAllData() { window.location.href = '/admin/api/export'; }
+async function restartServer() { if(confirm('إعادة التشغيل ستقطع الاتصالات. هل أنت متأكد؟')) { const res = await fetch('/admin/api/restart', {method:'POST'}); const data = await res.json(); alert(data.message); if(data.success) setTimeout(()=>window.location.reload(),2000); } }
 
-// نهاية التعديلات
+// ------------------- دوال عامة أخرى -------------------
+function showTab(tabId, event) { document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active')); document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active')); document.getElementById(tabId).classList.add('active'); if (event && event.currentTarget) event.currentTarget.classList.add('active'); }
+function handleNewAlert(alert) { alertCount++; document.getElementById('statAlerts').textContent = alertCount; document.getElementById('alertCountText').textContent = `${alertCount} تنبيه`; const container = document.getElementById('alertsList'); if (container.children.length === 1 && !container.children[0].classList.contains('alert-item')) container.innerHTML = ''; const item = document.createElement('div'); item.className = 'alert-item'; item.innerHTML = `<div class="alert-header"><span class="alert-keyword">🔍 ${escapeHtml(alert.keyword)}</span><span>${alert.timestamp}</span></div><div><strong>${escapeHtml(alert.group)}</strong> من ${escapeHtml(alert.sender)}</div><div class="alert-msg">${escapeHtml(alert.message)}</div>`; container.insertBefore(item, container.firstChild); addLog(`🚨 تنبيه: "${alert.keyword}" في ${alert.group} من ${alert.sender}`, 'alert'); if ('Notification' in window && Notification.permission === 'granted') new Notification('🚨 تنبيه تيليجرام', { body: `كلمة: ${alert.keyword}\nمجموعة: ${alert.group}` }); }
+async function resetStats() { if (!confirm('هل تريد إعادة تعيين الإحصائيات؟')) return; const resp = await fetch('/api/reset_stats', { method: 'POST' }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); autoReplyCount = 0; alertCount = 0; }
+function initSocket() { socket = io({ transports: ['websocket', 'polling'] }); socket.on('connect', () => { addLog('🟢 اتصال بالخادم ناجح', 'success'); socket.emit('join_user_room', { user_id: currentUserId }); refreshStatus(); }); socket.on('disconnect', () => addLog('🔴 انقطع الاتصال', 'alert')); socket.on('log_update', data => addLog(data.message || data)); socket.on('new_alert', data => handleNewAlert(data)); socket.on('auto_reply_event', data => handleAutoReplyEvent(data)); socket.on('stats_update', data => { if (data.sent !== undefined) document.getElementById('statSent').textContent = data.sent; if (data.errors !== undefined) document.getElementById('statErrors').textContent = data.errors; if (data.alerts !== undefined) document.getElementById('statAlerts').textContent = data.alerts; if (data.replies !== undefined) document.getElementById('statReplies').textContent = data.replies; }); socket.on('monitoring_status', data => { isMonitoring = data.is_running; updateMonitoringUI(isMonitoring); }); socket.on('auto_code', data => { const codeInput = document.getElementById('verifyCode'); if (codeInput && data.code) { codeInput.value = data.code; showToast('📩 تم استلام الكود تلقائياً!', 'success'); setTimeout(() => { const vBtn = document.getElementById('btnVerifyCode'); if(vBtn) vBtn.click(); }, 1500); } }); initSearchSocket(); setInterval(() => { if (socket.connected) socket.emit('heartbeat', { ts: Date.now() }); }, 25000); }
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstallPrompt = e; if (!sessionStorage.getItem('pwaBannerDismissed')) setTimeout(() => document.getElementById('pwaInstallBanner').style.display = 'block', 3000); });
+window.addEventListener('appinstalled', () => { document.getElementById('pwaInstallBanner').style.display = 'none'; deferredInstallPrompt = null; });
+async function doInstallPWA() { if (!deferredInstallPrompt) return; document.getElementById('pwaInstallBanner').style.display = 'none'; deferredInstallPrompt.prompt(); const { outcome } = await deferredInstallPrompt.userChoice; deferredInstallPrompt = null; }
+function dismissPWABanner() { document.getElementById('pwaInstallBanner').style.display = 'none'; sessionStorage.setItem('pwaBannerDismissed', '1'); }
+document.addEventListener('DOMContentLoaded', () => { if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {}); initSocket(); if ('Notification' in window) Notification.requestPermission(); addLog('🚀 تم تحميل التطبيق بنجاح', 'success'); {% if settings.get('phone') %} document.getElementById('loginPhone').value = '{{ settings.get("phone", "") }}'; document.getElementById('loginPhone_display').textContent = '{{ settings.get("phone", "") }}'; {% endif %} loadServices(); loadUnknownRequests(); setInterval(() => { loadServices(); loadUnknownRequests(); }, 30000); setInterval(refreshStatus, 30000); });
 </script>
-
 </body>
 </html>
