@@ -289,9 +289,9 @@ class LearningBot:
                 details_text = "\n".join([f"- {q}: {a}" for q, a in zip(questions, conv["details"].values())])
                 final_msg = (
                     f"ممتاز {sender_name} ✅\n\n"
-                    f"تم استلام طلبك بخصوص {conv['service_type']}.\n"
+                    f"اهلين اخوي  {conv['service_type']}.\n"
                     f"التفاصيل:\n{details_text}\n\n"
-                    f"راح أتواصل معاك قريباً عشان نكمل. إذا عندك إضافة خبرني 😊"
+                    f"ذاذا  في اي اضافة خبرني 😊"
                 )
                 await event.reply(final_msg)
                 del self.conversations[conv_key]
