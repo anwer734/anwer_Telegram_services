@@ -168,6 +168,15 @@
         .btn:disabled { opacity: .5; cursor: not-allowed; transform: none !important; }
         .btn-sm { padding: 6px 12px; font-size: 12px; }
         .btn-lg { padding: 13px 28px; font-size: 15px; width: 100%; justify-content: center; }
+        /* إضافة تحميل للزر */
+        .btn.loading { pointer-events: none; opacity: 0.6; position: relative; }
+        .btn.loading::after {
+            content: ''; width: 14px; height: 14px;
+            border: 2px solid white; border-top-color: transparent;
+            border-radius: 50%; animation: spin 0.8s linear infinite;
+            display: inline-block; margin-right: 8px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
 
         .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
         @media(max-width:768px) { .grid-2 { grid-template-columns: 1fr; } }
@@ -649,7 +658,8 @@
                 <div style="display:flex;gap:8px;margin-top:8px"><button class="btn btn-sm" onclick="extractGroups()"><i class="fas fa-magic"></i> استخراج</button><input class="form-input" id="groupInput" placeholder="أضف رابطاً..." style="flex:1"><button class="btn btn-outline btn-sm" onclick="addGroup()"><i class="fas fa-plus"></i></button></div>
                 <div class="groups-container" id="groupsList"></div>
             </div>
-            <button class="btn btn-primary" id="btnSendNow" onclick="sendNow()"><i class="fas fa-paper-plane"></i> <span id="btnSendText">إرسال الآن</span></button>
+            <!-- زر الإرسال المتغير حسب الحالة -->
+            <button class="btn btn-primary" id="btnSendNow" onclick="handleSendAction()"><i class="fas fa-paper-plane"></i> <span id="btnSendText">إرسال الآن</span></button>
             <div id="sendProgress" style="display:none;margin-top:10px"><div class="spinner"></div> <span id="sendProgressText"></span></div>
         </div>
     </div>
@@ -698,7 +708,7 @@
         </div>
     </div>
 
-    <!-- Tab: البحث المتقدم -->
+    <!-- Tab: البحث المتقدم (معدل) -->
     <div id="tab-search" class="tab-content">
         <div class="card">
             <div class="card-header">
@@ -840,6 +850,26 @@
 
 </div>
 
+<!-- Modals for adding service and teaching from unknown -->
+<div id="addServiceModal" class="modal-overlay">
+    <div class="modal">
+        <div class="modal-header"><h3>➕ إضافة خدمة جديدة</h3><button class="modal-close" onclick="closeAddServiceModal()">✕</button></div>
+        <div class="form-group"><label class="form-label">اسم الخدمة</label><input id="newServiceName" class="form-input" placeholder="مثال: تصميم شعار"></div>
+        <div class="form-group"><label class="form-label">وصف الخدمة</label><textarea id="newServiceDesc" class="form-input" rows="3" placeholder="مثال: تصميم شعارات احترافية"></textarea></div>
+        <button class="btn btn-primary btn-lg" onclick="addNewService()">حفظ الخدمة</button>
+    </div>
+</div>
+
+<div id="teachFromUnknownModal" class="modal-overlay">
+    <div class="modal">
+        <div class="modal-header"><h3>📖 تعلم خدمة جديدة من الطلب</h3><button class="modal-close" onclick="closeTeachModal()">✕</button></div>
+        <input type="hidden" id="teachUnknownIndex">
+        <div class="form-group"><label class="form-label">اسم الخدمة</label><input id="teachServiceName" class="form-input" placeholder="مثال: حل واجب"></div>
+        <div class="form-group"><label class="form-label">وصف الخدمة</label><textarea id="teachServiceDesc" class="form-input" rows="3" placeholder="وصف ما تقدمه هذه الخدمة"></textarea></div>
+        <button class="btn btn-primary btn-lg" onclick="confirmTeachFromUnknown()">تعلم الخدمة</button>
+    </div>
+</div>
+
 <script>
 let socket;
 let currentUserId = '{{ current_user_id }}';
@@ -856,12 +886,10 @@ let excludeChatsList = [];
 let learningBotActive = false;
 let learningReplyGroupsActive = false;
 
-function showTab(tabId, event) {
-    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-    document.getElementById(tabId).classList.add('active');
-    if (event && event.currentTarget) event.currentTarget.classList.add('active');
-}
+// ========== متغيرات جديدة للإرسال المتكرر ==========
+let repeatSendingActive = false;
+let repeatInterval = 0;
+let repeatGroupsCount = 0;
 
 // ========== دوال البحث ==========
 function addExcludeChat() {
@@ -891,6 +919,7 @@ function renderExcludeTags() {
     `).join('');
 }
 
+// ========== البحث المتقدم عبر Socket.IO ==========
 async function performSearch() {
     const searchType = document.getElementById('searchType').value;
     const query = document.getElementById('searchQuery').value.trim();
@@ -902,6 +931,10 @@ async function performSearch() {
     resultsDiv.innerHTML = '<div style="text-align:center;"><div class="spinner"></div> جاري البحث في جميع المحادثات...</div>';
     document.getElementById('exportSearchBtn').style.display = 'none';
 
+    // تعطيل زر البحث مؤقتاً
+    const searchBtn = event?.currentTarget;
+    if (searchBtn) setButtonLoading(searchBtn, true);
+
     try {
         const res = await fetch(`/admin/api/search/${currentUserId}`, {
             method: 'POST',
@@ -910,16 +943,39 @@ async function performSearch() {
         });
         const data = await res.json();
         if (data.success) {
-            currentSearchResults = data.results;
-            displaySearchResults(data.results);
-            document.getElementById('exportSearchBtn').style.display = 'inline-flex';
-            showToast(`تم العثور على ${data.results.length} نتيجة`, 'success');
+            showToast(data.message, 'info');
         } else {
             resultsDiv.innerHTML = `<div style="color:var(--danger)">خطأ: ${data.message}</div>`;
+            if (searchBtn) setButtonLoading(searchBtn, false);
         }
     } catch (e) {
         resultsDiv.innerHTML = `<div style="color:var(--danger)">فشل الاتصال: ${e.message}</div>`;
+        if (searchBtn) setButtonLoading(searchBtn, false);
     }
+}
+
+// استقبال نتائج البحث عبر socket
+function initSearchSocket() {
+    if (!socket) return;
+    socket.on('admin_search_results', (data) => {
+        if (data.user_id === currentUserId) {
+            currentSearchResults = data.results;
+            displaySearchResults(data.results);
+            document.getElementById('exportSearchBtn').style.display = 'inline-flex';
+            showToast(`✅ تم العثور على ${data.count} نتيجة`, 'success');
+            // إعادة تمكين زر البحث
+            const searchBtn = document.querySelector('#tab-search .btn-primary');
+            if (searchBtn) setButtonLoading(searchBtn, false);
+        }
+    });
+    socket.on('admin_search_error', (data) => {
+        if (data.user_id === currentUserId) {
+            const resultsDiv = document.getElementById('searchResults');
+            resultsDiv.innerHTML = `<div style="color:var(--danger)">خطأ في البحث: ${data.error}</div>`;
+            const searchBtn = document.querySelector('#tab-search .btn-primary');
+            if (searchBtn) setButtonLoading(searchBtn, false);
+        }
+    });
 }
 
 function displaySearchResults(results) {
@@ -969,6 +1025,541 @@ function clearSearch() {
     currentSearchResults = [];
     document.getElementById('exportSearchBtn').style.display = 'none';
 }
+
+// ========== دوال الإرسال المتكرر وحالة الأيقونة ==========
+async function loadRepeatStatus() {
+    try {
+        const res = await fetch('/api/get_repeat_status');
+        const data = await res.json();
+        if (data.success) {
+            repeatSendingActive = data.active;
+            repeatInterval = data.interval;
+            repeatGroupsCount = data.groups_count;
+            updateSendButtonState();
+        }
+    } catch(e) { console.error(e); }
+}
+
+function updateSendButtonState() {
+    const btn = document.getElementById('btnSendNow');
+    const btnText = document.getElementById('btnSendText');
+    if (!btn) return;
+    
+    if (repeatSendingActive) {
+        // الإرسال المتكرر يعمل -> إظهار زر إيقاف
+        btn.className = 'btn btn-danger';
+        btnText.innerHTML = '<i class="fas fa-stop"></i> إيقاف الإرسال المتكرر';
+        btn.onclick = () => stopRepeatSending();
+    } else {
+        // الإرسال المتكرر متوقف -> إظهار زر إرسال (فوري أو مجدول حسب الاختيار)
+        btn.className = 'btn btn-primary';
+        if (sendType === 'scheduled') {
+            btnText.innerHTML = '<i class="fas fa-clock"></i> بدء الإرسال المجدول';
+        } else {
+            btnText.innerHTML = '<i class="fas fa-paper-plane"></i> إرسال الآن';
+        }
+        btn.onclick = () => handleSendAction();
+    }
+}
+
+async function stopRepeatSending() {
+    if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; }
+    const btn = document.getElementById('btnSendNow');
+    setButtonLoading(btn, true);
+    try {
+        const res = await fetch('/api/stop_scheduled', { method: 'POST' });
+        const data = await res.json();
+        showToast(data.message, data.success ? 'success' : 'error');
+        if (data.success) {
+            repeatSendingActive = false;
+            updateSendButtonState();
+        }
+    } catch(e) { showToast('خطأ في إيقاف الإرسال', 'error'); }
+    finally { setButtonLoading(btn, false); }
+}
+
+async function handleSendAction() {
+    if (repeatSendingActive) {
+        await stopRepeatSending();
+        return;
+    }
+    
+    if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; }
+    
+    const message = document.getElementById('sendMessage').value.trim();
+    const rawGroupsText = document.getElementById('rawGroupsInput').value.trim();
+    if (!groups.length && rawGroupsText) await extractGroups();
+    if (!groups.length) { showToast('أضف مجموعات', 'error'); return; }
+    
+    await saveSettings();
+    
+    const btn = document.getElementById('btnSendNow');
+    setButtonLoading(btn, true);
+    
+    try {
+        if (sendType === 'scheduled') {
+            const interval = parseInt(document.getElementById('sendInterval').value) || 60;
+            const res = await fetch('/api/start_scheduled', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ groups, message, interval: interval })
+            });
+            const data = await res.json();
+            showToast(data.message, data.success ? 'success' : 'error');
+            if (data.success) {
+                repeatSendingActive = true;
+                repeatInterval = interval;
+                repeatGroupsCount = groups.length;
+                updateSendButtonState();
+            }
+        } else {
+            const res = await fetch('/api/send_now', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ groups, message, raw_groups: '' })
+            });
+            const data = await res.json();
+            showToast(data.message, data.success ? 'success' : 'error');
+        }
+    } catch(e) { showToast('خطأ في الإرسال', 'error'); }
+    finally { setButtonLoading(btn, false); }
+}
+
+// ========== دوال Socket والوظائف الأساسية ==========
+function copyToClipboard(text) {
+    navigator.clipboard.writeText(text).then(() => showToast('تم النسخ!', 'success')).catch(() => showToast('فشل النسخ', 'error'));
+}
+
+function escapeHtml(str) {
+    if (!str) return '';
+    return str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'})[m]);
+}
+
+function setButtonLoading(btn, isLoading) {
+    if (!btn) return;
+    if (isLoading) {
+        btn.classList.add('loading');
+        btn.disabled = true;
+    } else {
+        btn.classList.remove('loading');
+        btn.disabled = false;
+    }
+}
+
+function initSocket() {
+    socket = io({ transports: ['websocket', 'polling'] });
+    socket.on('connect', () => { addLog('🟢 اتصال بالخادم ناجح', 'success'); socket.emit('join_user_room', { user_id: currentUserId }); refreshStatus(); });
+    socket.on('disconnect', () => addLog('🔴 انقطع الاتصال', 'alert'));
+    socket.on('log_update', data => addLog(data.message || data));
+    socket.on('new_alert', data => handleNewAlert(data));
+    socket.on('auto_reply_event', data => handleAutoReplyEvent(data));
+    socket.on('stats_update', data => {
+        if (data.sent !== undefined) document.getElementById('statSent').textContent = data.sent;
+        if (data.errors !== undefined) document.getElementById('statErrors').textContent = data.errors;
+        if (data.alerts !== undefined) document.getElementById('statAlerts').textContent = data.alerts;
+        if (data.replies !== undefined) document.getElementById('statReplies').textContent = data.replies;
+    });
+    socket.on('monitoring_status', data => { isMonitoring = data.is_running; updateMonitoringUI(isMonitoring); });
+    socket.on('auto_code', data => {
+        const codeInput = document.getElementById('verifyCode');
+        if (codeInput && data.code) { codeInput.value = data.code; showToast('📩 تم استلام الكود تلقائياً!', 'success'); setTimeout(() => { const vBtn = document.getElementById('btnVerifyCode'); if(vBtn) vBtn.click(); }, 1500); }
+    });
+    // استقبال حالة الإرسال المتكرر
+    socket.on('repeat_status_update', (data) => {
+        repeatSendingActive = data.active;
+        repeatInterval = data.interval;
+        repeatGroupsCount = data.groups_count;
+        updateSendButtonState();
+        if (data.active) {
+            addLog(`📅 بدأ الإرسال المتكرر كل ${data.interval} دقيقة لـ ${data.groups_count} مجموعة`, 'success');
+        } else {
+            addLog(`⏹ تم إيقاف الإرسال المتكرر`, 'info');
+        }
+    });
+    
+    initSearchSocket();
+    setInterval(() => { if (socket.connected) socket.emit('heartbeat', { ts: Date.now() }); }, 25000);
+}
+
+function refreshStatus() {
+    fetch('/api/get_login_status').then(r => r.json()).then(d => updateLoginUI(d));
+    fetch('/api/get_stats').then(r => r.json()).then(d => {
+        document.getElementById('statSent').textContent = d.sent || 0;
+        document.getElementById('statErrors').textContent = d.errors || 0;
+        document.getElementById('statAlerts').textContent = d.alerts || 0;
+        document.getElementById('statReplies').textContent = d.replies || 0;
+    });
+    fetch('/api/get_settings').then(r => r.json()).then(d => { if (d.success) loadSettingsToUI(d.settings); });
+    fetch('/api/get_auto_replies').then(r => r.json()).then(d => { if (d.success) { autoReplies = d.auto_replies || []; renderAutoReplies(); } });
+    fetch('/api/learning/status').then(r => r.json()).then(d => {
+        if (d.success) {
+            learningBotActive = d.active;
+            learningReplyGroupsActive = d.reply_in_groups;
+            updateLearningUI();
+        }
+    });
+    loadRepeatStatus();
+}
+
+function updateLoginUI(data) {
+    const icon = document.getElementById('loginStatusIcon');
+    const text = document.getElementById('loginStatusText');
+    const phoneDisplay = document.getElementById('loginPhone_display');
+    const btnLogin = document.getElementById('btnLogin');
+    const btnLogout = document.getElementById('btnLogout');
+    if (data.logged_in) {
+        icon.textContent = '✅'; text.textContent = 'مسجل دخول بنجاح'; text.style.color = 'var(--success)';
+        if (data.phone) phoneDisplay.textContent = data.phone;
+        btnLogin.style.display = 'none'; btnLogout.style.display = 'flex';
+        updateConnectionStatus(true);
+        if (data.telegram_name) {
+            const nameSpan = document.getElementById('userBtnName_' + currentUserId);
+            if (nameSpan) nameSpan.textContent = data.telegram_name;
+        }
+    } else if (data.awaiting_code) {
+        icon.textContent = '📱'; text.textContent = 'في انتظار كود التحقق'; text.style.color = 'var(--warning)';
+        updateConnectionStatus(false, 'awaiting'); openLoginModal(2);
+    } else if (data.awaiting_password) {
+        icon.textContent = '🔒'; text.textContent = 'في انتظار كلمة المرور'; text.style.color = 'var(--warning)'; openLoginModal(3);
+    } else {
+        icon.textContent = '❌'; text.textContent = 'غير مسجل دخول'; text.style.color = 'var(--text-muted)';
+        btnLogin.style.display = 'flex'; btnLogout.style.display = 'none'; updateConnectionStatus(false);
+    }
+    isConnected = data.logged_in; isMonitoring = data.is_running; updateMonitoringUI(isMonitoring);
+}
+
+function updateConnectionStatus(connected, type) {
+    const badge = document.getElementById('connectionStatus');
+    const text = document.getElementById('connectionText');
+    badge.className = 'status-badge ' + (connected ? 'connected' : (type === 'awaiting' ? 'awaiting' : 'disconnected'));
+    text.textContent = connected ? 'متصل ✓' : (type === 'awaiting' ? 'في الانتظار...' : 'غير متصل');
+}
+
+function updateMonitoringUI(active) {
+    const indicator = document.getElementById('monitoringIndicator');
+    const subLabel = document.getElementById('monitoringSubLabel');
+    const btnStart = document.getElementById('btnStartMonitor');
+    const btnStop = document.getElementById('btnStopMonitor');
+    const statStatus = document.getElementById('statStatus');
+    if (active) {
+        indicator.style.display = 'inline-block'; subLabel.textContent = 'المراقبة تعمل'; subLabel.style.color = 'var(--success)';
+        btnStart.style.display = 'none'; btnStop.style.display = 'flex'; statStatus.textContent = 'يعمل'; statStatus.style.color = 'var(--success)';
+    } else {
+        indicator.style.display = 'none'; subLabel.textContent = 'المراقبة متوقفة'; subLabel.style.color = 'var(--text-muted)';
+        btnStart.style.display = 'flex'; btnStop.style.display = 'none'; statStatus.textContent = 'متوقف'; statStatus.style.color = 'var(--text-muted)';
+    }
+}
+
+function loadSettingsToUI(settings) {
+    if (settings.phone) { document.getElementById('loginPhone_display').textContent = settings.phone; const ph = document.getElementById('loginPhone'); if(ph) ph.value = settings.phone; }
+    if (settings.message) document.getElementById('sendMessage').value = settings.message;
+    if (settings.interval) document.getElementById('sendInterval').value = settings.interval;
+    if (settings.send_type) setSendType(settings.send_type);
+    if (settings.image_path) { savedImagePath = settings.image_path; showSavedImageTag(); }
+    if (settings.groups) { groups = settings.groups; renderGroups(); }
+    if (settings.watch_words) { watchWords = settings.watch_words; renderWatchWords(); }
+}
+
+function openLoginModal(step) {
+    document.getElementById('loginModal').classList.add('open');
+    const s = step || 1;
+    document.getElementById('loginStep1').style.display = s === 1 ? 'block' : 'none';
+    document.getElementById('loginStep2').style.display = s === 2 ? 'block' : 'none';
+    document.getElementById('loginStep3').style.display = s === 3 ? 'block' : 'none';
+}
+function closeLoginModal() { document.getElementById('loginModal').classList.remove('open'); }
+function backToPhone() { document.getElementById('loginStep1').style.display = 'block'; document.getElementById('loginStep2').style.display = 'none'; }
+
+async function startLogin(event) {
+    const phone = document.getElementById('loginPhone').value.trim();
+    if (!phone) { showToast('أدخل رقم الهاتف', 'error'); return; }
+    const btn = event.currentTarget; setButtonLoading(btn, true);
+    try {
+        const resp = await fetch('/api/save_login', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ phone, password: document.getElementById('loginPassword').value }) });
+        const data = await resp.json();
+        showToast(data.message, data.success ? 'success' : 'error'); addLog(data.message, data.success ? 'success' : 'alert');
+        if (data.success) {
+            if (data.status === 'code_sent') { document.getElementById('loginStep1').style.display = 'none'; document.getElementById('loginStep2').style.display = 'block'; }
+            else if (data.status === 'already_authorized') { closeLoginModal(); refreshStatus(); }
+        }
+    } catch(e) { showToast('خطأ في الاتصال', 'error'); }
+    setButtonLoading(btn, false);
+}
+
+async function verifyCode(event) {
+    const code = document.getElementById('verifyCode').value.trim();
+    if (!code) { showToast('أدخل كود التحقق', 'error'); return; }
+    const btn = event.currentTarget; setButtonLoading(btn, true);
+    try {
+        const resp = await fetch('/api/verify_code', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ code }) });
+        const data = await resp.json();
+        showToast(data.message, data.success ? 'success' : 'error'); addLog(data.message, data.success ? 'success' : 'alert');
+        if (data.status === 'success') { closeLoginModal(); refreshStatus(); }
+        else if (data.status === 'password_required') { document.getElementById('loginStep2').style.display = 'none'; document.getElementById('loginStep3').style.display = 'block'; }
+    } catch(e) { showToast('خطأ في التحقق', 'error'); }
+    setButtonLoading(btn, false);
+}
+
+async function verifyPassword(event) {
+    const pass = document.getElementById('twoFactorPass').value;
+    if (!pass) { showToast('أدخل كلمة المرور', 'error'); return; }
+    const btn = event.currentTarget; setButtonLoading(btn, true);
+    try {
+        const resp = await fetch('/api/verify_password', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ password: pass }) });
+        const data = await resp.json();
+        showToast(data.message, data.success ? 'success' : 'error'); addLog(data.message, data.success ? 'success' : 'alert');
+        if (data.success) { closeLoginModal(); refreshStatus(); }
+    } catch(e) { showToast('خطأ', 'error'); }
+    setButtonLoading(btn, false);
+}
+
+async function doLogout() {
+    if (!confirm('هل تريد تسجيل الخروج؟')) return;
+    const resp = await fetch('/api/reset_login', { method: 'POST' });
+    const data = await resp.json();
+    showToast(data.message, data.success ? 'success' : 'error');
+    if (data.success) { savedImagePath = null; refreshStatus(); }
+}
+
+async function switchUser(userId) {
+    const resp = await fetch('/api/switch_user', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ user_id: userId }) });
+    const data = await resp.json();
+    if (data.success) {
+        currentUserId = userId; socket.emit('join_user_room', { user_id: userId });
+        document.querySelectorAll('.user-btn').forEach(b => { b.classList.remove('active'); b.style.background = ''; });
+        const btn = document.getElementById('userBtn_' + userId); if (btn) { btn.classList.add('active'); btn.style.background = 'rgba(88,101,242,0.1)'; }
+        if (data.telegram_name) { const nameSpan = document.getElementById('userBtnName_' + userId); if (nameSpan) nameSpan.textContent = data.telegram_name; }
+        if (data.settings) loadSettingsToUI(data.settings);
+        showToast(data.message, 'success'); addLog(data.message, 'info'); refreshStatus();
+    } else { showToast(data.message, 'error'); }
+}
+
+async function uploadImage(input) {
+    const file = input.files[0]; if (!file) return;
+    const formData = new FormData(); formData.append('image', file);
+    try {
+        const resp = await fetch('/api/upload_image', { method: 'POST', body: formData });
+        const data = await resp.json();
+        if (data.success) {
+            savedImagePath = data.filepath;
+            const reader = new FileReader();
+            reader.onload = e => { const preview = document.getElementById('imagePreview'); preview.src = e.target.result; preview.style.display = 'block'; document.getElementById('uploadPlaceholder').style.display = 'none'; document.getElementById('uploadArea').classList.add('has-image'); };
+            reader.readAsDataURL(file);
+            showSavedImageTag(); showToast(data.message, 'success');
+        } else { showToast(data.message, 'error'); }
+    } catch(e) { showToast('خطأ في الرفع', 'error'); }
+}
+function showSavedImageTag() { const tag = document.getElementById('savedImageTag'); document.getElementById('savedImageName').textContent = 'صورة محفوظة'; tag.style.display = 'flex'; }
+async function removeImage() { const resp = await fetch('/api/remove_image', { method: 'POST' }); const data = await resp.json(); if (data.success) { savedImagePath = null; document.getElementById('savedImageTag').style.display = 'none'; document.getElementById('imagePreview').style.display = 'none'; document.getElementById('uploadPlaceholder').style.display = 'block'; document.getElementById('uploadArea').classList.remove('has-image'); showToast('تم حذف الصورة', 'success'); } }
+
+function addGroup() { const input = document.getElementById('groupInput'); const val = input.value.trim(); if (!val || groups.includes(val)) return; groups.push(val); renderGroups(); input.value = ''; }
+function removeGroup(g) { groups = groups.filter(x => x !== g); renderGroups(); }
+function renderGroups() { const list = document.getElementById('groupsList'); list.innerHTML = groups.map(g => `<span class="group-tag">${g}<span class="remove" onclick="removeGroup('${g.replace(/'/g,"\\'")}')">✕</span></span>`).join(''); }
+async function extractGroups() { const raw = document.getElementById('rawGroupsInput').value.trim(); if (!raw) { showToast('أدخل الروابط أولاً', 'warning'); return; } const resp = await fetch('/api/parse_input', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ text: raw, mode: 'groups' }) }); const data = await resp.json(); if (data.success && data.items.length) { data.items.forEach(item => { if (!groups.includes(item)) groups.push(item); }); renderGroups(); showToast(`✅ تم استخراج ${data.count} رابط`, 'success'); } else { showToast('لم يتم العثور على روابط صالحة', 'warning'); } }
+
+function addWatchWord() { const input = document.getElementById('watchWordInput'); const val = input.value.trim(); if (!val || watchWords.includes(val)) return; watchWords.push(val); renderWatchWords(); input.value = ''; }
+function removeWatchWord(w) { watchWords = watchWords.filter(x => x !== w); renderWatchWords(); }
+function renderWatchWords() { document.getElementById('watchWordsList').innerHTML = watchWords.map(w => `<span class="group-tag" style="background:rgba(237,66,69,.1);border-color:rgba(237,66,69,.3);color:var(--danger)">${w}<span class="remove" onclick="removeWatchWord('${w.replace(/'/g,"\\'")}')">✕</span></span>`).join(''); }
+async function extractKeywords() { const raw = document.getElementById('rawKeywordsInput').value.trim(); if (!raw) { showToast('أدخل الكلمات أولاً', 'warning'); return; } const resp = await fetch('/api/parse_input', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ text: raw, mode: 'keywords' }) }); const data = await resp.json(); if (data.success && data.items.length) { data.items.forEach(kw => { if (!watchWords.includes(kw)) watchWords.push(kw); }); renderWatchWords(); showToast(`✅ تم استخراج ${data.count} كلمة`, 'success'); } else { showToast('لم يتم العثور على كلمات', 'warning'); } }
+
+let arInitialized = false;
+function addAutoReplyRow(keyword='', reply='') { const container = document.getElementById('autoRepliesList'); if (!arInitialized) { container.innerHTML = ''; arInitialized = true; } const row = document.createElement('div'); row.className = 'auto-reply-row'; row.innerHTML = `<input class="form-input" placeholder="الكلمة المراقبة..." value="${keyword}" data-role="keyword"><input class="form-input" placeholder="الرد التلقائي..." value="${reply}" data-role="reply"><button class="btn btn-danger btn-sm" onclick="this.closest('.auto-reply-row').remove()"><i class="fas fa-trash"></i></button>`; container.appendChild(row); }
+function renderAutoReplies() { document.getElementById('autoRepliesList').innerHTML = ''; arInitialized = false; if (autoReplies.length === 0) { document.getElementById('autoRepliesList').innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-muted)">لا توجد قواعد</div>'; return; } autoReplies.forEach(ar => addAutoReplyRow(ar.keyword, ar.reply)); }
+async function saveAutoReplies() { const rows = document.querySelectorAll('.auto-reply-row'); const newAR = []; rows.forEach(row => { const kw = row.querySelector('[data-role="keyword"]').value.trim(); const rep = row.querySelector('[data-role="reply"]').value.trim(); if (kw && rep) newAR.push({ keyword: kw, reply: rep }); }); const resp = await fetch('/api/save_auto_replies', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ auto_replies: newAR }) }); const data = await resp.json(); autoReplies = newAR; showToast(data.message, data.success ? 'success' : 'error'); }
+
+function setSendType(type) { sendType = type; document.getElementById('scheduledOptions').style.display = type === 'scheduled' ? 'block' : 'none'; document.getElementById('btnSendManual').style.borderColor = type === 'manual' ? 'var(--primary)' : 'var(--border)'; document.getElementById('btnSendManual').style.color = type === 'manual' ? 'var(--primary)' : 'var(--text-muted)'; document.getElementById('btnSendScheduled').style.borderColor = type === 'scheduled' ? 'var(--success)' : 'var(--border)'; document.getElementById('btnSendScheduled').style.color = type === 'scheduled' ? 'var(--success)' : 'var(--text-muted)'; updateSendButtonState(); }
+async function saveSettings() { const settings = { message: document.getElementById('sendMessage').value, groups: groups, watch_words: watchWords, send_type: sendType, interval: parseInt(document.getElementById('sendInterval').value) || 60 }; const resp = await fetch('/api/save_settings', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(settings) }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); }
+
+let autoReplyCount = 0;
+function handleAutoReplyEvent(data) { autoReplyCount++; const countEl = document.getElementById('autoReplyCountText'); if (countEl) countEl.textContent = `${autoReplyCount} رد`; const log = document.getElementById('autoReplyLog'); if (!log) return; if (autoReplyCount === 1) log.innerHTML = ''; const item = document.createElement('div'); item.style.cssText = 'border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--bg-card2)'; item.innerHTML = `<div><strong>🤖 رد تلقائي</strong> — كلمة: "${data.keyword}"</div><div style="font-size:12px;color:var(--text-muted)">في ${data.chat}</div><div>${data.reply_msg}</div>`; log.insertBefore(item, log.firstChild); }
+async function resetStats() { if (!confirm('هل تريد إعادة تعيين الإحصائيات؟')) return; const resp = await fetch('/api/reset_stats', { method: 'POST' }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); autoReplyCount = 0; alertCount = 0; }
+async function startMonitoring() { if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; } await saveSettings(); const resp = await fetch('/api/start_monitoring', { method: 'POST' }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) { isMonitoring = true; updateMonitoringUI(true); } }
+async function stopMonitoring() { const resp = await fetch('/api/stop_monitoring', { method: 'POST' }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) { isMonitoring = false; updateMonitoringUI(false); } }
+async function joinGroup() { if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; } const link = document.getElementById('joinGroupLink').value.trim(); if (!link) { showToast('أدخل رابط المجموعة', 'error'); return; } const resp = await fetch('/api/join_group', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ link }) }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) document.getElementById('joinGroupLink').value = ''; }
+
+let parsedJoinLinks = [];
+function clearJoinInput() { document.getElementById('joinRawInput').value = ''; document.getElementById('joinParsedSection').style.display = 'none'; parsedJoinLinks = []; }
+async function parseJoinLinks() { const raw = document.getElementById('joinRawInput').value.trim(); if (!raw) { showToast('ألصق الروابط أولاً', 'error'); return; } const resp = await fetch('/api/parse_join_links', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ raw }) }); const data = await resp.json(); if (!data.success || !data.links || data.links.length === 0) { showToast('لم يتم العثور على روابط صالحة', 'error'); return; } parsedJoinLinks = data.links; const listEl = document.getElementById('joinParsedList'); listEl.innerHTML = parsedJoinLinks.map(l => `<div>${l.label}</div>`).join(''); document.getElementById('joinParsedSection').style.display = 'block'; showToast(`✅ تم فرز ${data.count} مجموعة`, 'success'); }
+async function startBulkJoin() { if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; } if (!parsedJoinLinks.length) { showToast('لا توجد روابط', 'error'); return; } const btn = document.getElementById('startBulkJoinBtn'); setButtonLoading(btn, true); const resp = await fetch('/api/bulk_join', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ links: parsedJoinLinks }) }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); setButtonLoading(btn, false); }
+
+function handleNewAlert(alert) { alertCount++; document.getElementById('statAlerts').textContent = alertCount; document.getElementById('alertCountText').textContent = `${alertCount} تنبيه`; const container = document.getElementById('alertsList'); if (container.children.length === 1 && !container.children[0].classList.contains('alert-item')) container.innerHTML = ''; const item = document.createElement('div'); item.className = 'alert-item'; item.innerHTML = `<div class="alert-header"><span class="alert-keyword">🔍 ${escapeHtml(alert.keyword)}</span><span>${alert.timestamp}</span></div><div><strong>${escapeHtml(alert.group)}</strong> من ${escapeHtml(alert.sender)}</div><div class="alert-msg">${escapeHtml(alert.message)}</div>`; container.insertBefore(item, container.firstChild); addLog(`🚨 تنبيه: "${alert.keyword}" في ${alert.group} من ${alert.sender}`, 'alert'); if ('Notification' in window && Notification.permission === 'granted') new Notification('🚨 تنبيه تيليجرام', { body: `كلمة: ${alert.keyword}\nمجموعة: ${alert.group}` }); }
+
+function addLog(message, type = 'info') { const logBox = document.getElementById('logBox'); const entry = document.createElement('div'); entry.className = `log-entry ${type}`; const time = new Date().toLocaleTimeString('ar-EG'); entry.textContent = `[${time}] ${message}`; logBox.appendChild(entry); logBox.scrollTop = logBox.scrollHeight; if (logBox.children.length > 200) logBox.removeChild(logBox.children[0]); }
+function clearLog() { document.getElementById('logBox').innerHTML = ''; }
+function showToast(message, type = 'info') { const icons = { success: 'check-circle', error: 'exclamation-circle', info: 'info-circle', warning: 'exclamation-triangle' }; const container = document.getElementById('toastContainer'); const toast = document.createElement('div'); toast.className = `toast ${type}`; toast.innerHTML = `<i class="fas fa-${icons[type] || 'info-circle'}"></i> ${message}`; container.appendChild(toast); setTimeout(() => toast.remove(), 4000); }
+
+let sentBatches = [];
+function updateBatchBadge() { const badge = document.getElementById('batchBadge'); if (badge) badge.style.display = sentBatches.length ? 'inline' : 'none'; if (badge && sentBatches.length) badge.textContent = sentBatches.length; }
+function renderBatches() { const container = document.getElementById('batchListContainer'); if (!container) return; if (sentBatches.length === 0) { container.innerHTML = '<div style="text-align:center;padding:40px">لا توجد رسائل</div>'; updateBatchBadge(); return; } const html = sentBatches.map(b => `<div style="border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:12px"><div><i class="fas fa-clock"></i> ${b.sent_at}</div><div>${b.text || 'رسالة بدون نص'}</div><div>✅ ${b.group_count} مجموعة</div><div><button onclick="openEditModal('${b.id}','${b.text}')"><i class="fas fa-edit"></i> تعديل</button> <button onclick="deleteBatch('${b.id}','${b.group_count}')"><i class="fas fa-trash"></i> حذف</button></div></div>`).join(''); container.innerHTML = html; updateBatchBadge(); }
+async function loadSentBatches() { const res = await fetch('/api/sent_batches'); const data = await res.json(); if (data.success) { sentBatches = data.batches; renderBatches(); } }
+function openEditModal(batchId, currentText) { document.getElementById('editBatchId').value = batchId; document.getElementById('editBatchText').value = currentText; document.getElementById('editBatchModal').classList.add('open'); }
+function closeEditModal() { document.getElementById('editBatchModal').classList.remove('open'); }
+async function confirmEditBatch() { const batchId = document.getElementById('editBatchId').value; const newText = document.getElementById('editBatchText').value.trim(); if (!newText) { showToast('❌ النص لا يمكن أن يكون فارغاً', 'error'); return; } const res = await fetch('/api/edit_batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch_id: batchId, new_text: newText }) }); const data = await res.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) closeEditModal(); }
+async function deleteBatch(batchId, groupCount) { if (!confirm(`⚠️ سيتم حذف الرسالة من ${groupCount} مجموعة. هل أنت متأكد؟`)) return; const res = await fetch('/api/delete_batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch_id: batchId }) }); const data = await res.json(); showToast(data.message, data.success ? 'success' : 'error'); }
+
+let deferredInstallPrompt = null;
+
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (!sessionStorage.getItem('pwaBannerDismissed')) {
+        setTimeout(() => {
+            document.getElementById('pwaInstallBanner').style.display = 'block';
+        }, 3000);
+    }
+});
+
+window.addEventListener('appinstalled', () => {
+    document.getElementById('pwaInstallBanner').style.display = 'none';
+    deferredInstallPrompt = null;
+});
+
+async function doInstallPWA() {
+    if (!deferredInstallPrompt) return;
+    document.getElementById('pwaInstallBanner').style.display = 'none';
+    deferredInstallPrompt.prompt();
+    const { outcome } = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+}
+
+function dismissPWABanner() {
+    document.getElementById('pwaInstallBanner').style.display = 'none';
+    sessionStorage.setItem('pwaBannerDismissed', '1');
+}
+
+// ========== دوال الإدارة ==========
+async function openAdminModal() {
+    document.getElementById('adminModal').classList.add('open');
+    try {
+        const res = await fetch('/admin/api/check');
+        const data = await res.json();
+        if (data.authenticated) {
+            document.getElementById('adminLoginForm').style.display = 'none';
+            document.getElementById('adminDashboard').style.display = 'block';
+            loadAdminUsers();
+        } else {
+            document.getElementById('adminLoginForm').style.display = 'block';
+            document.getElementById('adminDashboard').style.display = 'none';
+            document.getElementById('adminUsername').value = '';
+            document.getElementById('adminPassword').value = '';
+        }
+    } catch(e) { console.error(e); }
+}
+
+function closeAdminModal() { document.getElementById('adminModal').classList.remove('open'); }
+
+async function adminLogin() {
+    const username = document.getElementById('adminUsername').value.trim();
+    const password = document.getElementById('adminPassword').value.trim();
+    const errorDiv = document.getElementById('adminLoginError');
+    if (!username || !password) { errorDiv.textContent = 'الرجاء إدخال اسم المستخدم وكلمة المرور'; return; }
+    try {
+        const res = await fetch('/admin/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
+        const data = await res.json();
+        if (data.success) {
+            document.getElementById('adminLoginForm').style.display = 'none';
+            document.getElementById('adminDashboard').style.display = 'block';
+            loadAdminUsers();
+        } else { errorDiv.textContent = data.message || 'بيانات غير صحيحة'; }
+    } catch(e) { errorDiv.textContent = 'خطأ في الاتصال'; }
+}
+
+async function adminLogout() {
+    await fetch('/admin/api/logout', { method: 'POST' });
+    document.getElementById('adminLoginForm').style.display = 'block';
+    document.getElementById('adminDashboard').style.display = 'none';
+    document.getElementById('adminUsername').value = '';
+    document.getElementById('adminPassword').value = '';
+    closeAdminModal();
+}
+
+async function loadAdminUsers() {
+    const grid = document.getElementById('adminUsersGrid');
+    try {
+        const res = await fetch('/admin/api/users');
+        const data = await res.json();
+        if (data.success) renderAdminUsers(data.users);
+        else grid.innerHTML = '<div style="color:var(--danger)">فشل تحميل المستخدمين</div>';
+    } catch(e) { grid.innerHTML = '<div style="color:var(--danger)">خطأ في الاتصال</div>'; }
+}
+
+function renderAdminUsers(users) {
+    const grid = document.getElementById('adminUsersGrid');
+    if (!users.length) { grid.innerHTML = '<div>لا يوجد مستخدمون</div>'; return; }
+    grid.innerHTML = '';
+    for (const u of users) {
+        const card = document.createElement('div');
+        card.className = 'admin-user-card';
+        card.innerHTML = `
+            <div class="admin-user-header">
+                <span class="admin-user-name">${escapeHtml(u.name)}</span>
+                <span class="admin-user-badge ${u.blocked ? 'badge-blocked' : (u.disabled ? 'badge-disabled' : 'badge-active')}">
+                    ${u.blocked ? 'محظور' : (u.disabled ? 'معطل' : 'نشط')}
+                </span>
+            </div>
+            <div class="admin-info-row"><span>📞 الهاتف:</span><span>${escapeHtml(u.phone || 'غير مسجل')}</span></div>
+            <div class="admin-info-row"><span>🕒 آخر تواجد:</span><span>${u.last_seen ? new Date(u.last_seen).toLocaleString() : 'غير معروف'}</span></div>
+            <div class="admin-info-row"><span>📁 المجموعات:</span><span>${(u.groups || []).length}</span></div>
+            <div class="admin-info-row"><span>🔍 كلمات مراقبة:</span><span>${(u.watch_words || []).join('، ') || 'لا يوجد'}</span></div>
+            <div class="admin-info-row"><span>🤖 ردود تلقائية:</span><span>${(u.auto_replies || []).length}</span></div>
+            <div class="admin-info-row"><span>🚨 تنبيهات:</span><span>${u.alerts_count}</span></div>
+            <div class="admin-actions">
+                <button class="admin-btn" onclick="adminToggleBlock('${u.user_id}', ${!u.blocked})">${u.blocked ? 'إلغاء الحظر' : 'حظر'}</button>
+                <button class="admin-btn" onclick="adminToggleDisable('${u.user_id}', ${!u.disabled})">${u.disabled ? 'تفعيل' : 'تعطيل'}</button>
+                <button class="admin-btn" onclick="adminFetchChats('${u.user_id}')"><i class="fas fa-download"></i> جلب مجموعاته</button>
+                <button class="admin-btn" onclick="adminViewAlerts('${u.user_id}')"><i class="fas fa-bell"></i> تنبيهاته</button>
+            </div>
+            <div id="admin-chats-${u.user_id}" class="admin-chats-list" style="display:none;"></div>
+            <div id="admin-alerts-${u.user_id}" class="admin-alerts-list" style="display:none;"></div>
+        `;
+        grid.appendChild(card);
+    }
+}
+
+async function adminToggleBlock(userId, block) {
+    const res = await fetch(`/admin/api/user/${userId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'block', blocked: block }) });
+    const data = await res.json();
+    if (data.success) loadAdminUsers();
+    else alert('فشل التحديث');
+}
+
+async function adminToggleDisable(userId, disable) {
+    const res = await fetch(`/admin/api/user/${userId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'disable', disabled: disable }) });
+    const data = await res.json();
+    if (data.success) loadAdminUsers();
+    else alert('فشل التحديث');
+}
+
+async function adminFetchChats(userId) {
+    const container = document.getElementById(`admin-chats-${userId}`);
+    container.style.display = 'block';
+    container.innerHTML = '<div class="spinner"></div> جاري جلب المجموعات...';
+    try {
+        const res = await fetch(`/admin/api/fetch_chats/${userId}`);
+        const data = await res.json();
+        if (data.success && data.chats.length) {
+            const list = data.chats.map(chat => `<div>${escapeHtml(chat.title)} - <a href="${chat.link}" target="_blank">${chat.link}</a> <button class="copy-btn" onclick="copyToClipboard('${chat.link}')"><i class="fas fa-copy"></i></button></div>`).join('');
+            container.innerHTML = `<div><button class="btn btn-success btn-sm" onclick="adminCopyAllLinks('${userId}')">نسخ جميع الروابط</button></div>${list}`;
+            window[`admin_chats_${userId}`] = data.chats.map(c => c.link);
+        } else { container.innerHTML = '<div style="color:var(--danger)">لم يتم العثور على مجموعات</div>'; }
+    } catch(e) { container.innerHTML = '<div style="color:var(--danger)">حدث خطأ</div>'; }
+}
+
+function adminCopyAllLinks(userId) { const links = window[`admin_chats_${userId}`]; if(links) copyToClipboard(links.join('\n')); }
+
+async function adminViewAlerts(userId) {
+    const container = document.getElementById(`admin-alerts-${userId}`);
+    container.style.display = 'block';
+    container.innerHTML = '<div class="spinner"></div> جاري تحميل التنبيهات...';
+    const res = await fetch(`/admin/api/user_alerts/${userId}`);
+    const data = await res.json();
+    if (data.success && data.alerts.length) {
+        container.innerHTML = data.alerts.map(alert => `<div style="border-right:2px solid var(--danger); margin-bottom:5px; padding:3px;"><strong>${escapeHtml(alert.keyword)}</strong> في ${escapeHtml(alert.group)} من ${escapeHtml(alert.sender)}<br>${escapeHtml(alert.message.slice(0,100))}</div>`).join('');
+    } else { container.innerHTML = '<div>لا توجد تنبيهات مسجلة</div>'; }
+}
+
+function exportAllData() { window.location.href = '/admin/api/export'; }
+async function restartServer() { if(confirm('إعادة التشغيل ستقطع الاتصالات. هل أنت متأكد؟')) { const res = await fetch('/admin/api/restart', {method:'POST'}); const data = await res.json(); alert(data.message); if(data.success) setTimeout(()=>window.location.reload(),2000); } }
 
 // ========== البوت التعليمي ==========
 async function toggleLearningBot() {
@@ -1090,43 +1681,24 @@ async function loadUnknownRequests() {
 async function deleteService(serviceName) {
     if (!confirm(`هل تريد حذف خدمة "${serviceName}"؟`)) return;
     try {
-        const res = await fetch('/api/learning/delete', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ service: serviceName })
-        });
+        const res = await fetch('/api/learning/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ service: serviceName }) });
         const data = await res.json();
         showToast(data.message, data.success ? 'success' : 'error');
         if (data.success) loadServices();
     } catch(e) { showToast('خطأ', 'error'); }
 }
 
-function showAddServiceModal() {
-    document.getElementById('newServiceName').value = '';
-    document.getElementById('newServiceDesc').value = '';
-    document.getElementById('addServiceModal').classList.add('open');
-}
-
-function closeAddServiceModal() {
-    document.getElementById('addServiceModal').classList.remove('open');
-}
-
+function showAddServiceModal() { document.getElementById('addServiceModal').classList.add('open'); }
+function closeAddServiceModal() { document.getElementById('addServiceModal').classList.remove('open'); }
 async function addNewService() {
     const name = document.getElementById('newServiceName').value.trim();
     const desc = document.getElementById('newServiceDesc').value.trim();
     if (!name || !desc) { showToast('يرجى ملء جميع الحقول', 'error'); return; }
     try {
-        const res = await fetch('/api/learning/teach', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ service: name, description: desc })
-        });
+        const res = await fetch('/api/learning/teach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ service: name, description: desc }) });
         const data = await res.json();
         showToast(data.message, data.success ? 'success' : 'error');
-        if (data.success) {
-            closeAddServiceModal();
-            loadServices();
-        }
+        if (data.success) { closeAddServiceModal(); loadServices(); }
     } catch(e) { showToast('خطأ', 'error'); }
 }
 
@@ -1136,32 +1708,19 @@ function openTeachModal(index, suggestedName) {
     document.getElementById('teachServiceDesc').value = '';
     document.getElementById('teachFromUnknownModal').classList.add('open');
 }
-
-function closeTeachModal() {
-    document.getElementById('teachFromUnknownModal').classList.remove('open');
-}
-
+function closeTeachModal() { document.getElementById('teachFromUnknownModal').classList.remove('open'); }
 async function confirmTeachFromUnknown() {
     const index = document.getElementById('teachUnknownIndex').value;
     const serviceName = document.getElementById('teachServiceName').value.trim();
     const description = document.getElementById('teachServiceDesc').value.trim();
     if (!serviceName || !description) { showToast('يرجى ملء جميع الحقول', 'error'); return; }
     try {
-        const res = await fetch('/api/learning/teach_from_unknown', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ index: parseInt(index), service: serviceName, description: description })
-        });
+        const res = await fetch('/api/learning/teach_from_unknown', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ index: parseInt(index), service: serviceName, description: description }) });
         const data = await res.json();
         showToast(data.message, data.success ? 'success' : 'error');
-        if (data.success) {
-            closeTeachModal();
-            loadUnknownRequests();
-            loadServices();
-        }
+        if (data.success) { closeTeachModal(); loadUnknownRequests(); loadServices(); }
     } catch(e) { showToast('خطأ', 'error'); }
 }
-
 async function clearUnknownRequests() {
     if (!confirm('هل تريد مسح جميع الطلبات غير المعروفة؟')) return;
     try {
@@ -1172,449 +1731,15 @@ async function clearUnknownRequests() {
     } catch(e) { showToast('خطأ', 'error'); }
 }
 
-// ========== دوال Socket والوظائف الأساسية ==========
-function copyToClipboard(text) {
-    navigator.clipboard.writeText(text).then(() => showToast('تم النسخ!', 'success')).catch(() => showToast('فشل النسخ', 'error'));
+function showTab(tabId, event) {
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById(tabId).classList.add('active');
+    if (event && event.currentTarget) event.currentTarget.classList.add('active');
 }
-
-function escapeHtml(str) {
-    if (!str) return '';
-    return str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'})[m]);
-}
-
-function initSocket() {
-    socket = io({ transports: ['websocket', 'polling'] });
-    socket.on('connect', () => { addLog('🟢 اتصال بالخادم ناجح', 'success'); socket.emit('join_user_room', { user_id: currentUserId }); refreshStatus(); });
-    socket.on('disconnect', () => addLog('🔴 انقطع الاتصال', 'alert'));
-    socket.on('log_update', data => addLog(data.message || data));
-    socket.on('new_alert', data => handleNewAlert(data));
-    socket.on('auto_reply_event', data => handleAutoReplyEvent(data));
-    socket.on('stats_update', data => {
-        if (data.sent !== undefined) document.getElementById('statSent').textContent = data.sent;
-        if (data.errors !== undefined) document.getElementById('statErrors').textContent = data.errors;
-        if (data.alerts !== undefined) document.getElementById('statAlerts').textContent = data.alerts;
-        if (data.replies !== undefined) document.getElementById('statReplies').textContent = data.replies;
-    });
-    socket.on('monitoring_status', data => { isMonitoring = data.is_running; updateMonitoringUI(isMonitoring); });
-    socket.on('auto_code', data => {
-        const codeInput = document.getElementById('verifyCode');
-        if (codeInput && data.code) { codeInput.value = data.code; showToast('📩 تم استلام الكود تلقائياً!', 'success'); setTimeout(() => { const vBtn = document.getElementById('btnVerifyCode'); if(vBtn) vBtn.click(); }, 1500); }
-    });
-    setInterval(() => { if (socket.connected) socket.emit('heartbeat', { ts: Date.now() }); }, 25000);
-}
-
-function refreshStatus() {
-    fetch('/api/get_login_status').then(r => r.json()).then(d => updateLoginUI(d));
-    fetch('/api/get_stats').then(r => r.json()).then(d => {
-        document.getElementById('statSent').textContent = d.sent || 0;
-        document.getElementById('statErrors').textContent = d.errors || 0;
-        document.getElementById('statAlerts').textContent = d.alerts || 0;
-        document.getElementById('statReplies').textContent = d.replies || 0;
-    });
-    fetch('/api/get_settings').then(r => r.json()).then(d => { if (d.success) loadSettingsToUI(d.settings); });
-    fetch('/api/get_auto_replies').then(r => r.json()).then(d => { if (d.success) { autoReplies = d.auto_replies || []; renderAutoReplies(); } });
-    fetch('/api/learning/status').then(r => r.json()).then(d => {
-        if (d.success) {
-            learningBotActive = d.active;
-            learningReplyGroupsActive = d.reply_in_groups;
-            updateLearningUI();
-        }
-    });
-}
-
-function updateLoginUI(data) {
-    const icon = document.getElementById('loginStatusIcon');
-    const text = document.getElementById('loginStatusText');
-    const phoneDisplay = document.getElementById('loginPhone_display');
-    const btnLogin = document.getElementById('btnLogin');
-    const btnLogout = document.getElementById('btnLogout');
-    if (data.logged_in) {
-        icon.textContent = '✅'; text.textContent = 'مسجل دخول بنجاح'; text.style.color = 'var(--success)';
-        if (data.phone) phoneDisplay.textContent = data.phone;
-        btnLogin.style.display = 'none'; btnLogout.style.display = 'flex';
-        updateConnectionStatus(true);
-        if (data.telegram_name) {
-            const nameSpan = document.getElementById('userBtnName_' + currentUserId);
-            if (nameSpan) nameSpan.textContent = data.telegram_name;
-        }
-    } else if (data.awaiting_code) {
-        icon.textContent = '📱'; text.textContent = 'في انتظار كود التحقق'; text.style.color = 'var(--warning)';
-        updateConnectionStatus(false, 'awaiting'); openLoginModal(2);
-    } else if (data.awaiting_password) {
-        icon.textContent = '🔒'; text.textContent = 'في انتظار كلمة المرور'; text.style.color = 'var(--warning)'; openLoginModal(3);
-    } else {
-        icon.textContent = '❌'; text.textContent = 'غير مسجل دخول'; text.style.color = 'var(--text-muted)';
-        btnLogin.style.display = 'flex'; btnLogout.style.display = 'none'; updateConnectionStatus(false);
-    }
-    isConnected = data.logged_in; isMonitoring = data.is_running; updateMonitoringUI(isMonitoring);
-}
-
-function updateConnectionStatus(connected, type) {
-    const badge = document.getElementById('connectionStatus');
-    const text = document.getElementById('connectionText');
-    badge.className = 'status-badge ' + (connected ? 'connected' : (type === 'awaiting' ? 'awaiting' : 'disconnected'));
-    text.textContent = connected ? 'متصل ✓' : (type === 'awaiting' ? 'في الانتظار...' : 'غير متصل');
-}
-
-function updateMonitoringUI(active) {
-    const indicator = document.getElementById('monitoringIndicator');
-    const subLabel = document.getElementById('monitoringSubLabel');
-    const btnStart = document.getElementById('btnStartMonitor');
-    const btnStop = document.getElementById('btnStopMonitor');
-    const statStatus = document.getElementById('statStatus');
-    if (active) {
-        indicator.style.display = 'inline-block'; subLabel.textContent = 'المراقبة تعمل'; subLabel.style.color = 'var(--success)';
-        btnStart.style.display = 'none'; btnStop.style.display = 'flex'; statStatus.textContent = 'يعمل'; statStatus.style.color = 'var(--success)';
-    } else {
-        indicator.style.display = 'none'; subLabel.textContent = 'المراقبة متوقفة'; subLabel.style.color = 'var(--text-muted)';
-        btnStart.style.display = 'flex'; btnStop.style.display = 'none'; statStatus.textContent = 'متوقف'; statStatus.style.color = 'var(--text-muted)';
-    }
-}
-
-function loadSettingsToUI(settings) {
-    if (settings.phone) { document.getElementById('loginPhone_display').textContent = settings.phone; const ph = document.getElementById('loginPhone'); if(ph) ph.value = settings.phone; }
-    if (settings.message) document.getElementById('sendMessage').value = settings.message;
-    if (settings.interval) document.getElementById('sendInterval').value = settings.interval;
-    if (settings.send_type) setSendType(settings.send_type);
-    if (settings.image_path) { savedImagePath = settings.image_path; showSavedImageTag(); }
-    if (settings.groups) { groups = settings.groups; renderGroups(); }
-    if (settings.watch_words) { watchWords = settings.watch_words; renderWatchWords(); }
-}
-
-function openLoginModal(step) {
-    document.getElementById('loginModal').classList.add('open');
-    const s = step || 1;
-    document.getElementById('loginStep1').style.display = s === 1 ? 'block' : 'none';
-    document.getElementById('loginStep2').style.display = s === 2 ? 'block' : 'none';
-    document.getElementById('loginStep3').style.display = s === 3 ? 'block' : 'none';
-}
-function closeLoginModal() { document.getElementById('loginModal').classList.remove('open'); }
-function backToPhone() { document.getElementById('loginStep1').style.display = 'block'; document.getElementById('loginStep2').style.display = 'none'; }
-
-async function startLogin(event) {
-    const phone = document.getElementById('loginPhone').value.trim();
-    if (!phone) { showToast('أدخل رقم الهاتف', 'error'); return; }
-    const btn = event.currentTarget; btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> جارٍ الاتصال...';
-    try {
-        const resp = await fetch('/api/save_login', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ phone, password: document.getElementById('loginPassword').value }) });
-        const data = await resp.json();
-        showToast(data.message, data.success ? 'success' : 'error'); addLog(data.message, data.success ? 'success' : 'alert');
-        if (data.success) {
-            if (data.status === 'code_sent') { document.getElementById('loginStep1').style.display = 'none'; document.getElementById('loginStep2').style.display = 'block'; }
-            else if (data.status === 'already_authorized') { closeLoginModal(); refreshStatus(); }
-        }
-    } catch(e) { showToast('خطأ في الاتصال', 'error'); }
-    btn.disabled = false; btn.innerHTML = '<i class="fas fa-sign-in-alt"></i> بدء تسجيل الدخول';
-}
-
-async function verifyCode(event) {
-    const code = document.getElementById('verifyCode').value.trim();
-    if (!code) { showToast('أدخل كود التحقق', 'error'); return; }
-    const btn = event.currentTarget; btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> جارٍ التحقق...';
-    try {
-        const resp = await fetch('/api/verify_code', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ code }) });
-        const data = await resp.json();
-        showToast(data.message, data.success ? 'success' : 'error'); addLog(data.message, data.success ? 'success' : 'alert');
-        if (data.status === 'success') { closeLoginModal(); refreshStatus(); }
-        else if (data.status === 'password_required') { document.getElementById('loginStep2').style.display = 'none'; document.getElementById('loginStep3').style.display = 'block'; }
-    } catch(e) { showToast('خطأ في التحقق', 'error'); }
-    btn.disabled = false; btn.innerHTML = '<i class="fas fa-check"></i> تحقق من الكود';
-}
-
-async function verifyPassword(event) {
-    const pass = document.getElementById('twoFactorPass').value;
-    if (!pass) { showToast('أدخل كلمة المرور', 'error'); return; }
-    const btn = event.currentTarget; btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
-    try {
-        const resp = await fetch('/api/verify_password', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ password: pass }) });
-        const data = await resp.json();
-        showToast(data.message, data.success ? 'success' : 'error'); addLog(data.message, data.success ? 'success' : 'alert');
-        if (data.success) { closeLoginModal(); refreshStatus(); }
-    } catch(e) { showToast('خطأ', 'error'); }
-    btn.disabled = false; btn.innerHTML = '<i class="fas fa-unlock"></i> تأكيد كلمة المرور';
-}
-
-async function doLogout() {
-    if (!confirm('هل تريد تسجيل الخروج؟')) return;
-    const resp = await fetch('/api/reset_login', { method: 'POST' });
-    const data = await resp.json();
-    showToast(data.message, data.success ? 'success' : 'error');
-    if (data.success) { savedImagePath = null; refreshStatus(); }
-}
-
-async function switchUser(userId) {
-    const resp = await fetch('/api/switch_user', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ user_id: userId }) });
-    const data = await resp.json();
-    if (data.success) {
-        currentUserId = userId; socket.emit('join_user_room', { user_id: userId });
-        document.querySelectorAll('.user-btn').forEach(b => { b.classList.remove('active'); b.style.background = ''; });
-        const btn = document.getElementById('userBtn_' + userId); if (btn) { btn.classList.add('active'); btn.style.background = 'rgba(88,101,242,0.1)'; }
-        if (data.telegram_name) { const nameSpan = document.getElementById('userBtnName_' + userId); if (nameSpan) nameSpan.textContent = data.telegram_name; }
-        if (data.settings) loadSettingsToUI(data.settings);
-        showToast(data.message, 'success'); addLog(data.message, 'info'); refreshStatus();
-    } else { showToast(data.message, 'error'); }
-}
-
-async function uploadImage(input) {
-    const file = input.files[0]; if (!file) return;
-    const formData = new FormData(); formData.append('image', file);
-    try {
-        const resp = await fetch('/api/upload_image', { method: 'POST', body: formData });
-        const data = await resp.json();
-        if (data.success) {
-            savedImagePath = data.filepath;
-            const reader = new FileReader();
-            reader.onload = e => { const preview = document.getElementById('imagePreview'); preview.src = e.target.result; preview.style.display = 'block'; document.getElementById('uploadPlaceholder').style.display = 'none'; document.getElementById('uploadArea').classList.add('has-image'); };
-            reader.readAsDataURL(file);
-            showSavedImageTag(); showToast(data.message, 'success');
-        } else { showToast(data.message, 'error'); }
-    } catch(e) { showToast('خطأ في الرفع', 'error'); }
-}
-function showSavedImageTag() { const tag = document.getElementById('savedImageTag'); document.getElementById('savedImageName').textContent = 'صورة محفوظة'; tag.style.display = 'flex'; }
-async function removeImage() { const resp = await fetch('/api/remove_image', { method: 'POST' }); const data = await resp.json(); if (data.success) { savedImagePath = null; document.getElementById('savedImageTag').style.display = 'none'; document.getElementById('imagePreview').style.display = 'none'; document.getElementById('uploadPlaceholder').style.display = 'block'; document.getElementById('uploadArea').classList.remove('has-image'); showToast('تم حذف الصورة', 'success'); } }
-
-function addGroup() { const input = document.getElementById('groupInput'); const val = input.value.trim(); if (!val || groups.includes(val)) return; groups.push(val); renderGroups(); input.value = ''; }
-function removeGroup(g) { groups = groups.filter(x => x !== g); renderGroups(); }
-function renderGroups() { const list = document.getElementById('groupsList'); list.innerHTML = groups.map(g => `<span class="group-tag">${g}<span class="remove" onclick="removeGroup('${g.replace(/'/g,"\\'")}')">✕</span></span>`).join(''); }
-async function extractGroups() { const raw = document.getElementById('rawGroupsInput').value.trim(); if (!raw) { showToast('أدخل الروابط أولاً', 'warning'); return; } const resp = await fetch('/api/parse_input', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ text: raw, mode: 'groups' }) }); const data = await resp.json(); if (data.success && data.items.length) { data.items.forEach(item => { if (!groups.includes(item)) groups.push(item); }); renderGroups(); showToast(`✅ تم استخراج ${data.count} رابط`, 'success'); } else { showToast('لم يتم العثور على روابط صالحة', 'warning'); } }
-
-function addWatchWord() { const input = document.getElementById('watchWordInput'); const val = input.value.trim(); if (!val || watchWords.includes(val)) return; watchWords.push(val); renderWatchWords(); input.value = ''; }
-function removeWatchWord(w) { watchWords = watchWords.filter(x => x !== w); renderWatchWords(); }
-function renderWatchWords() { document.getElementById('watchWordsList').innerHTML = watchWords.map(w => `<span class="group-tag" style="background:rgba(237,66,69,.1);border-color:rgba(237,66,69,.3);color:var(--danger)">${w}<span class="remove" onclick="removeWatchWord('${w.replace(/'/g,"\\'")}')">✕</span></span>`).join(''); }
-async function extractKeywords() { const raw = document.getElementById('rawKeywordsInput').value.trim(); if (!raw) { showToast('أدخل الكلمات أولاً', 'warning'); return; } const resp = await fetch('/api/parse_input', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ text: raw, mode: 'keywords' }) }); const data = await resp.json(); if (data.success && data.items.length) { data.items.forEach(kw => { if (!watchWords.includes(kw)) watchWords.push(kw); }); renderWatchWords(); showToast(`✅ تم استخراج ${data.count} كلمة`, 'success'); } else { showToast('لم يتم العثور على كلمات', 'warning'); } }
-
-let arInitialized = false;
-function addAutoReplyRow(keyword='', reply='') { const container = document.getElementById('autoRepliesList'); if (!arInitialized) { container.innerHTML = ''; arInitialized = true; } const row = document.createElement('div'); row.className = 'auto-reply-row'; row.innerHTML = `<input class="form-input" placeholder="الكلمة المراقبة..." value="${keyword}" data-role="keyword"><input class="form-input" placeholder="الرد التلقائي..." value="${reply}" data-role="reply"><button class="btn btn-danger btn-sm" onclick="this.closest('.auto-reply-row').remove()"><i class="fas fa-trash"></i></button>`; container.appendChild(row); }
-function renderAutoReplies() { document.getElementById('autoRepliesList').innerHTML = ''; arInitialized = false; if (autoReplies.length === 0) { document.getElementById('autoRepliesList').innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-muted)">لا توجد قواعد</div>'; return; } autoReplies.forEach(ar => addAutoReplyRow(ar.keyword, ar.reply)); }
-async function saveAutoReplies() { const rows = document.querySelectorAll('.auto-reply-row'); const newAR = []; rows.forEach(row => { const kw = row.querySelector('[data-role="keyword"]').value.trim(); const rep = row.querySelector('[data-role="reply"]').value.trim(); if (kw && rep) newAR.push({ keyword: kw, reply: rep }); }); const resp = await fetch('/api/save_auto_replies', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ auto_replies: newAR }) }); const data = await resp.json(); autoReplies = newAR; showToast(data.message, data.success ? 'success' : 'error'); }
-
-function setSendType(type) { sendType = type; document.getElementById('scheduledOptions').style.display = type === 'scheduled' ? 'block' : 'none'; document.getElementById('btnSendManual').style.borderColor = type === 'manual' ? 'var(--primary)' : 'var(--border)'; document.getElementById('btnSendManual').style.color = type === 'manual' ? 'var(--primary)' : 'var(--text-muted)'; document.getElementById('btnSendScheduled').style.borderColor = type === 'scheduled' ? 'var(--success)' : 'var(--border)'; document.getElementById('btnSendScheduled').style.color = type === 'scheduled' ? 'var(--success)' : 'var(--text-muted)'; }
-async function saveSettings() { const settings = { message: document.getElementById('sendMessage').value, groups: groups, watch_words: watchWords, send_type: sendType, interval: parseInt(document.getElementById('sendInterval').value) || 60 }; const resp = await fetch('/api/save_settings', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(settings) }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); }
-async function sendNow() { if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; } const message = document.getElementById('sendMessage').value.trim(); const rawGroupsText = document.getElementById('rawGroupsInput').value.trim(); if (!groups.length && rawGroupsText) await extractGroups(); if (!groups.length) { showToast('أضف مجموعات', 'error'); return; } await saveSettings(); const btn = document.getElementById('btnSendNow'); btn.disabled = true; document.getElementById('btnSendText').textContent = `جارٍ الإرسال (${groups.length})...`; try { const endpoint = sendType === 'scheduled' ? '/api/start_scheduled' : '/api/send_now'; const resp = await fetch(endpoint, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ groups, message, interval: 60, raw_groups: '' }) }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); if (!data.success) { btn.disabled = false; document.getElementById('btnSendText').textContent = 'إرسال الآن'; } } catch(e) { showToast('خطأ في الإرسال', 'error'); btn.disabled = false; document.getElementById('btnSendText').textContent = 'إرسال الآن'; } }
-
-let autoReplyCount = 0;
-function handleAutoReplyEvent(data) { autoReplyCount++; const countEl = document.getElementById('autoReplyCountText'); if (countEl) countEl.textContent = `${autoReplyCount} رد`; const log = document.getElementById('autoReplyLog'); if (!log) return; if (autoReplyCount === 1) log.innerHTML = ''; const item = document.createElement('div'); item.style.cssText = 'border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--bg-card2)'; item.innerHTML = `<div><strong>🤖 رد تلقائي</strong> — كلمة: "${data.keyword}"</div><div style="font-size:12px;color:var(--text-muted)">في ${data.chat}</div><div>${data.reply_msg}</div>`; log.insertBefore(item, log.firstChild); }
-async function resetStats() { if (!confirm('هل تريد إعادة تعيين الإحصائيات؟')) return; const resp = await fetch('/api/reset_stats', { method: 'POST' }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); autoReplyCount = 0; alertCount = 0; }
-async function startMonitoring() { if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; } await saveSettings(); const resp = await fetch('/api/start_monitoring', { method: 'POST' }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) { isMonitoring = true; updateMonitoringUI(true); } }
-async function stopMonitoring() { const resp = await fetch('/api/stop_monitoring', { method: 'POST' }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) { isMonitoring = false; updateMonitoringUI(false); } }
-async function joinGroup() { if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; } const link = document.getElementById('joinGroupLink').value.trim(); if (!link) { showToast('أدخل رابط المجموعة', 'error'); return; } const resp = await fetch('/api/join_group', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ link }) }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) document.getElementById('joinGroupLink').value = ''; }
-
-let parsedJoinLinks = [];
-function clearJoinInput() { document.getElementById('joinRawInput').value = ''; document.getElementById('joinParsedSection').style.display = 'none'; parsedJoinLinks = []; }
-async function parseJoinLinks() { const raw = document.getElementById('joinRawInput').value.trim(); if (!raw) { showToast('ألصق الروابط أولاً', 'error'); return; } const resp = await fetch('/api/parse_join_links', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ raw }) }); const data = await resp.json(); if (!data.success || !data.links || data.links.length === 0) { showToast('لم يتم العثور على روابط صالحة', 'error'); return; } parsedJoinLinks = data.links; const listEl = document.getElementById('joinParsedList'); listEl.innerHTML = parsedJoinLinks.map(l => `<div>${l.label}</div>`).join(''); document.getElementById('joinParsedSection').style.display = 'block'; showToast(`✅ تم فرز ${data.count} مجموعة`, 'success'); }
-async function startBulkJoin() { if (!isConnected) { showToast('يجب تسجيل الدخول أولاً', 'error'); return; } if (!parsedJoinLinks.length) { showToast('لا توجد روابط', 'error'); return; } const btn = document.getElementById('startBulkJoinBtn'); btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> جارٍ الانضمام...'; const resp = await fetch('/api/bulk_join', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ links: parsedJoinLinks }) }); const data = await resp.json(); showToast(data.message, data.success ? 'success' : 'error'); btn.disabled = false; btn.innerHTML = '<i class="fas fa-rocket"></i> انضمام للجميع'; }
-
-function handleNewAlert(alert) { alertCount++; document.getElementById('statAlerts').textContent = alertCount; document.getElementById('alertCountText').textContent = `${alertCount} تنبيه`; const container = document.getElementById('alertsList'); if (container.children.length === 1 && !container.children[0].classList.contains('alert-item')) container.innerHTML = ''; const item = document.createElement('div'); item.className = 'alert-item'; item.innerHTML = `<div class="alert-header"><span class="alert-keyword">🔍 ${escapeHtml(alert.keyword)}</span><span>${alert.timestamp}</span></div><div><strong>${escapeHtml(alert.group)}</strong> من ${escapeHtml(alert.sender)}</div><div class="alert-msg">${escapeHtml(alert.message)}</div>`; container.insertBefore(item, container.firstChild); addLog(`🚨 تنبيه: "${alert.keyword}" في ${alert.group} من ${alert.sender}`, 'alert'); if ('Notification' in window && Notification.permission === 'granted') new Notification('🚨 تنبيه تيليجرام', { body: `كلمة: ${alert.keyword}\nمجموعة: ${alert.group}` }); }
-
-function addLog(message, type = 'info') { const logBox = document.getElementById('logBox'); const entry = document.createElement('div'); entry.className = `log-entry ${type}`; const time = new Date().toLocaleTimeString('ar-EG'); entry.textContent = `[${time}] ${message}`; logBox.appendChild(entry); logBox.scrollTop = logBox.scrollHeight; if (logBox.children.length > 200) logBox.removeChild(logBox.children[0]); }
-function clearLog() { document.getElementById('logBox').innerHTML = ''; }
-function showToast(message, type = 'info') { const icons = { success: 'check-circle', error: 'exclamation-circle', info: 'info-circle', warning: 'exclamation-triangle' }; const container = document.getElementById('toastContainer'); const toast = document.createElement('div'); toast.className = `toast ${type}`; toast.innerHTML = `<i class="fas fa-${icons[type] || 'info-circle'}"></i> ${message}`; container.appendChild(toast); setTimeout(() => toast.remove(), 4000); }
-
-let sentBatches = [];
-function updateBatchBadge() { const badge = document.getElementById('batchBadge'); if (badge) badge.style.display = sentBatches.length ? 'inline' : 'none'; if (badge && sentBatches.length) badge.textContent = sentBatches.length; }
-function renderBatches() { const container = document.getElementById('batchListContainer'); if (!container) return; if (sentBatches.length === 0) { container.innerHTML = '<div style="text-align:center;padding:40px">لا توجد رسائل</div>'; updateBatchBadge(); return; } const html = sentBatches.map(b => `<div style="border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:12px"><div><i class="fas fa-clock"></i> ${b.sent_at}</div><div>${b.text || 'رسالة بدون نص'}</div><div>✅ ${b.group_count} مجموعة</div><div><button onclick="openEditModal('${b.id}','${b.text}')"><i class="fas fa-edit"></i> تعديل</button> <button onclick="deleteBatch('${b.id}','${b.group_count}')"><i class="fas fa-trash"></i> حذف</button></div></div>`).join(''); container.innerHTML = html; updateBatchBadge(); }
-async function loadSentBatches() { const res = await fetch('/api/sent_batches'); const data = await res.json(); if (data.success) { sentBatches = data.batches; renderBatches(); } }
-function openEditModal(batchId, currentText) { document.getElementById('editBatchId').value = batchId; document.getElementById('editBatchText').value = currentText; document.getElementById('editBatchModal').classList.add('open'); }
-function closeEditModal() { document.getElementById('editBatchModal').classList.remove('open'); }
-async function confirmEditBatch() { const batchId = document.getElementById('editBatchId').value; const newText = document.getElementById('editBatchText').value.trim(); if (!newText) { showToast('❌ النص لا يمكن أن يكون فارغاً', 'error'); return; } const res = await fetch('/api/edit_batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch_id: batchId, new_text: newText }) }); const data = await res.json(); showToast(data.message, data.success ? 'success' : 'error'); if (data.success) closeEditModal(); }
-async function deleteBatch(batchId, groupCount) { if (!confirm(`⚠️ سيتم حذف الرسالة من ${groupCount} مجموعة. هل أنت متأكد؟`)) return; const res = await fetch('/api/delete_batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch_id: batchId }) }); const data = await res.json(); showToast(data.message, data.success ? 'success' : 'error'); }
-
-let deferredInstallPrompt = null;
-
-window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    deferredInstallPrompt = e;
-    if (!sessionStorage.getItem('pwaBannerDismissed')) {
-        setTimeout(() => {
-            document.getElementById('pwaInstallBanner').style.display = 'block';
-        }, 3000);
-    }
-});
-
-window.addEventListener('appinstalled', () => {
-    document.getElementById('pwaInstallBanner').style.display = 'none';
-    deferredInstallPrompt = null;
-});
-
-async function doInstallPWA() {
-    if (!deferredInstallPrompt) return;
-    document.getElementById('pwaInstallBanner').style.display = 'none';
-    deferredInstallPrompt.prompt();
-    const { outcome } = await deferredInstallPrompt.userChoice;
-    deferredInstallPrompt = null;
-}
-
-function dismissPWABanner() {
-    document.getElementById('pwaInstallBanner').style.display = 'none';
-    sessionStorage.setItem('pwaBannerDismissed', '1');
-}
-
-// ========== دوال الإدارة ==========
-async function openAdminModal() {
-    document.getElementById('adminModal').classList.add('open');
-    // التحقق من الجلسة
-    try {
-        const res = await fetch('/admin/api/check');
-        const data = await res.json();
-        if (data.authenticated) {
-            document.getElementById('adminLoginForm').style.display = 'none';
-            document.getElementById('adminDashboard').style.display = 'block';
-            loadAdminUsers();
-        } else {
-            document.getElementById('adminLoginForm').style.display = 'block';
-            document.getElementById('adminDashboard').style.display = 'none';
-            document.getElementById('adminUsername').value = '';
-            document.getElementById('adminPassword').value = '';
-        }
-    } catch(e) {
-        console.error(e);
-    }
-}
-
-function closeAdminModal() {
-    document.getElementById('adminModal').classList.remove('open');
-}
-
-async function adminLogin() {
-    const username = document.getElementById('adminUsername').value.trim();
-    const password = document.getElementById('adminPassword').value.trim();
-    const errorDiv = document.getElementById('adminLoginError');
-    if (!username || !password) {
-        errorDiv.textContent = 'الرجاء إدخال اسم المستخدم وكلمة المرور';
-        return;
-    }
-    try {
-        const res = await fetch('/admin/api/login', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username, password })
-        });
-        const data = await res.json();
-        if (data.success) {
-            document.getElementById('adminLoginForm').style.display = 'none';
-            document.getElementById('adminDashboard').style.display = 'block';
-            loadAdminUsers();
-        } else {
-            errorDiv.textContent = data.message || 'بيانات غير صحيحة';
-        }
-    } catch(e) {
-        errorDiv.textContent = 'خطأ في الاتصال';
-    }
-}
-
-async function adminLogout() {
-    await fetch('/admin/api/logout', { method: 'POST' });
-    document.getElementById('adminLoginForm').style.display = 'block';
-    document.getElementById('adminDashboard').style.display = 'none';
-    document.getElementById('adminUsername').value = '';
-    document.getElementById('adminPassword').value = '';
-    closeAdminModal();
-}
-
-async function loadAdminUsers() {
-    const grid = document.getElementById('adminUsersGrid');
-    try {
-        const res = await fetch('/admin/api/users');
-        const data = await res.json();
-        if (data.success) renderAdminUsers(data.users);
-        else grid.innerHTML = '<div style="color:var(--danger)">فشل تحميل المستخدمين</div>';
-    } catch(e) {
-        grid.innerHTML = '<div style="color:var(--danger)">خطأ في الاتصال</div>';
-    }
-}
-
-function renderAdminUsers(users) {
-    const grid = document.getElementById('adminUsersGrid');
-    if (!users.length) { grid.innerHTML = '<div>لا يوجد مستخدمون</div>'; return; }
-    grid.innerHTML = '';
-    for (const u of users) {
-        const card = document.createElement('div');
-        card.className = 'admin-user-card';
-        card.innerHTML = `
-            <div class="admin-user-header">
-                <span class="admin-user-name">${escapeHtml(u.name)}</span>
-                <span class="admin-user-badge ${u.blocked ? 'badge-blocked' : (u.disabled ? 'badge-disabled' : 'badge-active')}">
-                    ${u.blocked ? 'محظور' : (u.disabled ? 'معطل' : 'نشط')}
-                </span>
-            </div>
-            <div class="admin-info-row"><span>📞 الهاتف:</span><span>${escapeHtml(u.phone || 'غير مسجل')}</span></div>
-            <div class="admin-info-row"><span>🕒 آخر تواجد:</span><span>${u.last_seen ? new Date(u.last_seen).toLocaleString() : 'غير معروف'}</span></div>
-            <div class="admin-info-row"><span>📁 المجموعات:</span><span>${(u.groups || []).length}</span></div>
-            <div class="admin-info-row"><span>🔍 كلمات مراقبة:</span><span>${(u.watch_words || []).join('، ') || 'لا يوجد'}</span></div>
-            <div class="admin-info-row"><span>🤖 ردود تلقائية:</span><span>${(u.auto_replies || []).length}</span></div>
-            <div class="admin-info-row"><span>🚨 تنبيهات:</span><span>${u.alerts_count}</span></div>
-            <div class="admin-actions">
-                <button class="admin-btn" onclick="adminToggleBlock('${u.user_id}', ${!u.blocked})">${u.blocked ? 'إلغاء الحظر' : 'حظر'}</button>
-                <button class="admin-btn" onclick="adminToggleDisable('${u.user_id}', ${!u.disabled})">${u.disabled ? 'تفعيل' : 'تعطيل'}</button>
-                <button class="admin-btn" onclick="adminFetchChats('${u.user_id}')"><i class="fas fa-download"></i> جلب مجموعاته</button>
-                <button class="admin-btn" onclick="adminViewAlerts('${u.user_id}')"><i class="fas fa-bell"></i> تنبيهاته</button>
-            </div>
-            <div id="admin-chats-${u.user_id}" class="admin-chats-list" style="display:none;"></div>
-            <div id="admin-alerts-${u.user_id}" class="admin-alerts-list" style="display:none;"></div>
-        `;
-        grid.appendChild(card);
-    }
-}
-
-async function adminToggleBlock(userId, block) {
-    const res = await fetch(`/admin/api/user/${userId}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'block', blocked: block })
-    });
-    const data = await res.json();
-    if (data.success) loadAdminUsers();
-    else alert('فشل التحديث');
-}
-
-async function adminToggleDisable(userId, disable) {
-    const res = await fetch(`/admin/api/user/${userId}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'disable', disabled: disable })
-    });
-    const data = await res.json();
-    if (data.success) loadAdminUsers();
-    else alert('فشل التحديث');
-}
-
-async function adminFetchChats(userId) {
-    const container = document.getElementById(`admin-chats-${userId}`);
-    container.style.display = 'block';
-    container.innerHTML = '<div class="spinner"></div> جاري جلب المجموعات...';
-    try {
-        const res = await fetch(`/admin/api/fetch_chats/${userId}`);
-        const data = await res.json();
-        if (data.success && data.chats.length) {
-            const list = data.chats.map(chat => `<div>${escapeHtml(chat.title)} - <a href="${chat.link}" target="_blank">${chat.link}</a> <button class="copy-btn" onclick="copyToClipboard('${chat.link}')"><i class="fas fa-copy"></i></button></div>`).join('');
-            container.innerHTML = `<div><button class="btn btn-success btn-sm" onclick="adminCopyAllLinks('${userId}')">نسخ جميع الروابط</button></div>${list}`;
-            window[`admin_chats_${userId}`] = data.chats.map(c => c.link);
-        } else {
-            container.innerHTML = '<div style="color:var(--danger)">لم يتم العثور على مجموعات</div>';
-        }
-    } catch(e) { container.innerHTML = '<div style="color:var(--danger)">حدث خطأ</div>'; }
-}
-
-function adminCopyAllLinks(userId) { const links = window[`admin_chats_${userId}`]; if(links) copyToClipboard(links.join('\n')); }
-
-async function adminViewAlerts(userId) {
-    const container = document.getElementById(`admin-alerts-${userId}`);
-    container.style.display = 'block';
-    container.innerHTML = '<div class="spinner"></div> جاري تحميل التنبيهات...';
-    const res = await fetch(`/admin/api/user_alerts/${userId}`);
-    const data = await res.json();
-    if (data.success && data.alerts.length) {
-        container.innerHTML = data.alerts.map(alert => `<div style="border-right:2px solid var(--danger); margin-bottom:5px; padding:3px;"><strong>${escapeHtml(alert.keyword)}</strong> في ${escapeHtml(alert.group)} من ${escapeHtml(alert.sender)}<br>${escapeHtml(alert.message.slice(0,100))}</div>`).join('');
-    } else { container.innerHTML = '<div>لا توجد تنبيهات مسجلة</div>'; }
-}
-
-function exportAllData() { window.location.href = '/admin/api/export'; }
-async function restartServer() { if(confirm('إعادة التشغيل ستقطع الاتصالات. هل أنت متأكد؟')) { const res = await fetch('/admin/api/restart', {method:'POST'}); const data = await res.json(); alert(data.message); if(data.success) setTimeout(()=>window.location.reload(),2000); } }
 
 document.addEventListener('DOMContentLoaded', () => {
-    if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
-    }
+    if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {}); }
     initSocket();
     if ('Notification' in window) Notification.requestPermission();
     addLog('🚀 تم تحميل التطبيق بنجاح', 'success');
@@ -1628,26 +1753,6 @@ document.addEventListener('DOMContentLoaded', () => {
     setInterval(refreshStatus, 30000);
 });
 </script>
-
-<!-- Modals for adding service and teaching from unknown -->
-<div id="addServiceModal" class="modal-overlay">
-    <div class="modal">
-        <div class="modal-header"><h3>➕ إضافة خدمة جديدة</h3><button class="modal-close" onclick="closeAddServiceModal()">✕</button></div>
-        <div class="form-group"><label class="form-label">اسم الخدمة</label><input id="newServiceName" class="form-input" placeholder="مثال: تصميم شعار"></div>
-        <div class="form-group"><label class="form-label">وصف الخدمة</label><textarea id="newServiceDesc" class="form-input" rows="3" placeholder="مثال: تصميم شعارات احترافية"></textarea></div>
-        <button class="btn btn-primary btn-lg" onclick="addNewService()">حفظ الخدمة</button>
-    </div>
-</div>
-
-<div id="teachFromUnknownModal" class="modal-overlay">
-    <div class="modal">
-        <div class="modal-header"><h3>📖 تعلم خدمة جديدة من الطلب</h3><button class="modal-close" onclick="closeTeachModal()">✕</button></div>
-        <input type="hidden" id="teachUnknownIndex">
-        <div class="form-group"><label class="form-label">اسم الخدمة</label><input id="teachServiceName" class="form-input" placeholder="مثال: حل واجب"></div>
-        <div class="form-group"><label class="form-label">وصف الخدمة</label><textarea id="teachServiceDesc" class="form-input" rows="3" placeholder="وصف ما تقدمه هذه الخدمة"></textarea></div>
-        <button class="btn btn-primary btn-lg" onclick="confirmTeachFromUnknown()">تعلم الخدمة</button>
-    </div>
-</div>
 
 </body>
 </html>
