@@ -7,8 +7,8 @@ import threading
 import re
 import uuid
 import traceback
-import requests
 import base64
+import requests
 from threading import Lock
 from datetime import datetime
 from flask import Flask, session, request, jsonify, render_template, send_from_directory
@@ -107,7 +107,6 @@ def fix_error_by_id(error_id):
             return False, "الخطأ غير موجود"
         if error.get("fixed"):
             return False, "الخطأ تم إصلاحه مسبقاً"
-    # منطق الإصلاح (مبسط)
     error_type = error.get("type", "")
     success = False
     fix_message = ""
@@ -228,7 +227,6 @@ def upload_session_to_github(session_file_path, user_id):
         filename = f"sessions/{user_id}_session.session"
         url = f"https://api.github.com/repos/{repo}/contents/{filename}"
         headers = get_github_headers()
-        # Get SHA if exists
         sha = None
         resp = requests.get(url, headers=headers)
         if resp.status_code == 200:
@@ -702,7 +700,7 @@ class TelegramClientManager:
         self.keep_alive = True
         self.learning_bot = None
 
-    # ========== دوال الإرسال المتكرر (مع إرسال أول دفعة فوراً) ==========
+    # ========== دوال الإرسال المتكرر ==========
     def start_repeat_sending(self, groups, message, image_path, interval_minutes):
         self.stop_repeat_sending()
         with USERS_LOCK:
@@ -886,7 +884,6 @@ class TelegramClientManager:
             while not self.stop_flag.is_set() and self.keep_alive:
                 await asyncio.sleep(5)
                 now = time.time()
-                # كل 10 دقائق نتحقق من صحة الجلسة
                 if now - last_auth_check > 600:
                     last_auth_check = now
                     try:
@@ -1470,7 +1467,6 @@ def ensure_client_running(uid):
     if ud.client_manager is None:
         ud.client_manager = TelegramClientManager(uid)
         logger.info(f"Created new client manager for {uid}")
-    # تحميل الجلسة من GitHub إذا لم تكن موجودة محلياً
     local_session = os.path.join(SESSIONS_DIR, f"{uid}_session.session")
     if not os.path.exists(local_session):
         if download_session_from_github(uid, local_session):
@@ -1715,7 +1711,6 @@ def perform_auto_verification(uid, code):
                 socketio.emit('telegram_name_update', {'name': tg_name}, to=uid)
         except Exception as me_err:
             logger.warning(f"get_me error: {me_err}")
-        # رفع الجلسة إلى GitHub
         session_file = os.path.join(SESSIONS_DIR, f"{uid}_session.session")
         if os.path.exists(session_file):
             upload_session_to_github(session_file, uid)
@@ -1772,7 +1767,6 @@ def api_verify_code():
                 socketio.emit('telegram_name_update', {'name': tg_name}, to=uid)
         except Exception as me_err:
             logger.warning(f"get_me error: {me_err}")
-        # رفع الجلسة إلى GitHub
         session_file = os.path.join(SESSIONS_DIR, f"{uid}_session.session")
         if os.path.exists(session_file):
             upload_session_to_github(session_file, uid)
@@ -1824,7 +1818,6 @@ def api_verify_password():
                 socketio.emit('telegram_name_update', {'name': tg_name}, to=uid)
         except Exception as me_err:
             logger.warning(f"get_me error: {me_err}")
-        # رفع الجلسة إلى GitHub
         session_file = os.path.join(SESSIONS_DIR, f"{uid}_session.session")
         if os.path.exists(session_file):
             upload_session_to_github(session_file, uid)
@@ -2599,7 +2592,6 @@ def admin_github_config():
         token = data.get("token", "").strip()
         if not repo or not token:
             return jsonify({"success": False, "message": "رابط المستودع ورمز الوصول مطلوبان"})
-        # اختبار الاتصال
         test_url = f"https://api.github.com/repos/{repo}"
         headers = {"Authorization": f"token {token}"}
         try:
