@@ -67,7 +67,7 @@ def parse_entities(raw_text):
     for m in re.findall(r'(?<!\d)(-100\d{9,})(?!\d)', raw_text):
         add(m)
     if not entities:
-        for part in re.split(r'[\n,،\s|؛؛/\\]+', raw_text):
+        for part in re.split(r'[\n,،\s|؛;/\\]+', raw_text):
             p = part.strip().lstrip('@')
             if p and len(p) >= 5 and not re.search(r'[أ-ي]', p) and re.match(r'^[A-Za-z0-9_+-]+$', p):
                 add(p)
@@ -76,7 +76,7 @@ def parse_entities(raw_text):
 def parse_keywords(raw_text):
     seen = set()
     kws = []
-    for kw in re.split(r'[\n,،|؛؛]+', raw_text):
+    for kw in re.split(r'[\n,،|؛;]+', raw_text):
         kw = kw.strip()
         if kw and kw.lower() not in seen:
             seen.add(kw.lower())
@@ -226,7 +226,6 @@ class LearningBot:
             logger.error(f"خطأ في البوت: {e}")
 
     async def start_service_conversation(self, event, sender, conv_key, service, sender_name):
-        # رسالة غير رسمية كرد على الرسالة مباشرة
         intro_msg = self.get_intro_message(service, sender_name)
         await event.reply(intro_msg)
 
@@ -259,7 +258,6 @@ class LearningBot:
         service = conv["service"]
         questions = conv["questions"]
 
-        # مرحلة جمع نوع الخدمة
         if step == -1:
             text_low = text.lower()
             if "واجب" in text_low:
@@ -281,7 +279,6 @@ class LearningBot:
             conv["step"] = 0
             return
 
-        # باقي الخطوات
         if step < len(questions):
             conv["details"][f"q{step+1}"] = text
             conv["step"] = step + 1
@@ -304,8 +301,6 @@ class LearningBot:
         if not self.is_monitoring:
             return
         try:
-            service = self.detect_service(keyword)
-            # رسالة غير رسمية مباشرة
             msg = f"ابشر وش تحتاج؟ {keyword} عندي خدمة تساعدك"
             await self.client.send_message(sender_id, msg)
             socketio.emit('log_update', {"message": f"🤖 تم التواصل مع {sender_name} بخصوص {keyword}"}, to=self.user_id)
@@ -635,6 +630,7 @@ class TelegramClientManager:
             chat_title = getattr(chat, 'title', None) or getattr(chat, 'first_name', 'مستخدم')
             chat_username = getattr(chat, 'username', None)
             chat_id = getattr(chat, 'id', None)
+
             if chat_username:
                 group_link = f"https://t.me/{chat_username}"
             elif chat_id:
@@ -662,7 +658,6 @@ class TelegramClientManager:
             else:
                 msg_time_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
-            # المراقبة
             if monitoring:
                 watch_words = current_settings.get('watch_words', [])
                 if not watch_words:
@@ -735,7 +730,6 @@ class TelegramClientManager:
                         except:
                             pass
 
-            # الرد التلقائي (العادي)
             fresh_rules = load_settings(self.user_id)
             live_auto_replies = fresh_rules.get('auto_replies', [])
             if not live_auto_replies:
@@ -831,6 +825,7 @@ class TelegramClientManager:
                 save_settings(self.user_id, settings)
         self.scheduled_stop.set()
 
+    # ========== دالة العامل المجدول (معدلة لإرسال أول دفعة فوراً) ==========
     def _scheduled_worker(self, groups, message, image_path, interval_minutes):
         socketio.emit('log_update', {"message": f"📅 بدأ الإرسال المجدول كل {interval_minutes} دقيقة"}, to=self.user_id)
         # إرسال أول دفعة فوراً
@@ -839,9 +834,7 @@ class TelegramClientManager:
         except Exception as e:
             logger.error(f"First scheduled send error: {e}")
             socketio.emit('log_update', {"message": f"⚠️ خطأ في الإرسال الأول: {str(e)[:150]}"}, to=self.user_id)
-
         while not self.scheduled_stop.is_set():
-            # الانتظار للفاصل الزمني
             for _ in range(interval_minutes * 60):
                 if self.scheduled_stop.is_set():
                     break
@@ -862,7 +855,6 @@ class TelegramClientManager:
         errors = 0
         total = len(groups)
         batch_id = str(uuid.uuid4())
-        # التأكد من وجود الصورة إذا كان المسار معطى
         has_media = bool(image_path and os.path.exists(image_path))
         batch_entries = []
 
@@ -1224,6 +1216,15 @@ def add_no_cache(response):
     return response
 
 
+@app.route("/sw.js")
+def service_worker():
+    response = send_from_directory('static', 'sw.js')
+    response.headers['Content-Type'] = 'application/javascript'
+    response.headers['Service-Worker-Allowed'] = '/'
+    response.headers['Cache-Control'] = 'no-cache'
+    return response
+
+
 @app.route("/manifest.json")
 def manifest():
     return send_from_directory('static', 'manifest.json', mimetype='application/manifest+json')
@@ -1243,7 +1244,7 @@ def index():
                            current_user_slot=slot)
 
 
-# ========== مسارات API الرئيسية ==========
+# ========== مسارات API الرئيسية (نفس الكود الأصلي) ==========
 @app.route("/api/get_login_status")
 def api_get_login_status():
     uid = get_current_user_id()
@@ -1635,45 +1636,283 @@ def api_reset_login():
             ud.connected = False
             ud.awaiting_code = False
             ud.awaiting_password = False
-            ud.phone_number = None
-            ud.monitoring_active = False
+            ud.phone_code_hash = None
             ud.is_running = False
-            ud.scheduled_active = False
+            ud.monitoring_active = False
+            ud.telegram_name = None
+            ud.pending_auto_code = None
 
         settings = load_settings(uid)
-        settings.pop('phone', None)
+        settings.pop('telegram_name', None)
         save_settings(uid, settings)
 
-        socketio.emit('log_update', {"message": "🔄 تم إعادة تعيين الجلسة - قم بتسجيل الدخول مجدداً"}, to=uid)
-        return jsonify({"success": True, "message": "تم إعادة تعيين الجلسة بنجاح"})
+        socketio.emit('log_update', {"message": "🔓 تم تسجيل الخروج"}, to=uid)
+        return jsonify({"success": True, "message": "✅ تم تسجيل الخروج"})
     except Exception as e:
         return jsonify({"success": False, "message": str(e)})
 
 
-# ========== مسارات البث الجديدة (حفظ الإعدادات، إرسال فوري، إرسال مجدول، إيقاف) ==========
+@app.route("/api/save_settings", methods=["POST"])
+def api_save_settings():
+    uid = get_current_user_id()
+    data = request.json or {}
+    settings = load_settings(uid)
+    settings.update(data)
+    save_settings(uid, settings)
+    with USERS_LOCK:
+        ud = USERS.get(uid)
+        if ud:
+            ud.settings = settings
+    return jsonify({"success": True, "message": "✅ تم حفظ الإعدادات"})
+
+
+@app.route("/api/save_auto_replies", methods=["POST"])
+def api_save_auto_replies():
+    uid = get_current_user_id()
+    data = request.json or {}
+    auto_replies = data.get('auto_replies', [])
+    settings = load_settings(uid)
+    settings['auto_replies'] = auto_replies
+    save_settings(uid, settings)
+    with USERS_LOCK:
+        ud = USERS.get(uid)
+        if ud:
+            ud.auto_replies = auto_replies
+            ud.settings = settings
+    return jsonify({"success": True, "message": f"✅ تم حفظ {len(auto_replies)} قاعدة رد تلقائي"})
+
+
+@app.route("/api/upload_image", methods=["POST"])
+def api_upload_image():
+    uid = get_current_user_id()
+    if 'image' not in request.files:
+        return jsonify({"success": False, "message": "لا توجد صورة"})
+
+    file = request.files['image']
+    if not file.filename:
+        return jsonify({"success": False, "message": "اختر ملفاً"})
+
+    ext = os.path.splitext(file.filename)[1].lower()
+    if ext not in ['.jpg', '.jpeg', '.png', '.gif', '.webp']:
+        return jsonify({"success": False, "message": "صيغة غير مدعومة"})
+
+    filename = f"{uid}_{int(time.time())}{ext}"
+    filepath = os.path.join(UPLOADS_DIR, filename)
+    file.save(filepath)
+
+    settings = load_settings(uid)
+    settings['image_path'] = filepath
+    settings['image_filename'] = file.filename
+    save_settings(uid, settings)
+
+    with USERS_LOCK:
+        ud = USERS.get(uid)
+        if ud:
+            ud.settings = settings
+
+    return jsonify({"success": True, "message": "✅ تم رفع الصورة", "filepath": filepath})
+
+
+@app.route("/api/remove_image", methods=["POST"])
+def api_remove_image():
+    uid = get_current_user_id()
+    settings = load_settings(uid)
+    img = settings.get('image_path')
+    if img and os.path.exists(img):
+        try:
+            os.remove(img)
+        except:
+            pass
+    settings.pop('image_path', None)
+    settings.pop('image_filename', None)
+    save_settings(uid, settings)
+    return jsonify({"success": True, "message": "✅ تم حذف الصورة"})
+
+
+@app.route("/api/reset_stats", methods=["POST"])
+def api_reset_stats():
+    uid = get_current_user_id()
+    ud = get_or_create_user(uid)
+    with USERS_LOCK:
+        ud.stats = {"sent": 0, "errors": 0, "alerts": 0, "replies": 0}
+    socketio.emit('stats_update', dict(ud.stats), to=uid)
+    return jsonify({"success": True, "message": "✅ تم إعادة تعيين الإحصائيات"})
+
+
+@app.route("/api/sent_batches", methods=["GET"])
+def api_sent_batches():
+    uid = get_current_user_id()
+    ud = get_or_create_user(uid)
+    with USERS_LOCK:
+        batches = list(ud.sent_batches)
+    result = []
+    for b in reversed(batches):
+        result.append({
+            "id": b["id"],
+            "text": b["text"],
+            "has_media": b.get("has_media", False),
+            "sent_at": b["sent_at"],
+            "edited_at": b.get("edited_at"),
+            "group_count": len(b["entries"]),
+            "groups": [{"title": e["chat_title"]} for e in b["entries"]]
+        })
+    return jsonify({"success": True, "batches": result})
+
+
+@app.route("/api/edit_batch", methods=["POST"])
+def api_edit_batch():
+    uid = get_current_user_id()
+    ud = get_or_create_user(uid)
+    if not ud.authenticated:
+        return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
+    data = request.json or {}
+    batch_id = data.get("batch_id", "")
+    new_text = data.get("new_text", "")
+    if not batch_id or not new_text:
+        return jsonify({"success": False, "message": "❌ بيانات ناقصة"})
+    if not ud.client_manager:
+        return jsonify({"success": False, "message": "❌ الاتصال غير جاهز"})
+
+    def run_edit():
+        try:
+            ud.client_manager.run_coroutine(
+                ud.client_manager._edit_batch_messages(batch_id, new_text),
+                timeout=120
+            )
+        except Exception as e:
+            socketio.emit('log_update', {"message": f"❌ خطأ في التعديل: {str(e)[:100]}"}, to=uid)
+
+    threading.Thread(target=run_edit, daemon=True).start()
+    return jsonify({"success": True, "message": "⏳ جارٍ تعديل الرسائل..."})
+
+
+@app.route("/api/delete_batch", methods=["POST"])
+def api_delete_batch():
+    uid = get_current_user_id()
+    ud = get_or_create_user(uid)
+    if not ud.authenticated:
+        return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
+    data = request.json or {}
+    batch_id = data.get("batch_id", "")
+    if not batch_id:
+        return jsonify({"success": False, "message": "❌ batch_id مطلوب"})
+    if not ud.client_manager:
+        return jsonify({"success": False, "message": "❌ الاتصال غير جاهز"})
+
+    def run_delete():
+        try:
+            ud.client_manager.run_coroutine(
+                ud.client_manager._delete_batch_messages(batch_id),
+                timeout=120
+            )
+        except Exception as e:
+            socketio.emit('log_update', {"message": f"❌ خطأ في الحذف: {str(e)[:100]}"}, to=uid)
+
+    threading.Thread(target=run_delete, daemon=True).start()
+    return jsonify({"success": True, "message": "⏳ جارٍ حذف الرسائل..."})
+
+
+@app.route("/api/send_now", methods=["POST"])
+def api_send_now():
+    uid = get_current_user_id()
+    ud = get_or_create_user(uid)
+
+    if not ensure_client_running(uid):
+        return jsonify({"success": False, "message": "❌ فشل في تشغيل العميل"})
+
+    ud = get_or_create_user(uid)
+    if not ud.authenticated:
+        return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
+
+    data = request.json or {}
+    raw_groups = data.get('raw_groups', '')
+    groups = data.get('groups', [])
+    message = data.get('message', '')
+
+    if raw_groups and not groups:
+        groups = parse_entities(raw_groups)
+
+    if not groups:
+        return jsonify({"success": False, "message": "❌ لم يتم العثور على مجموعات"})
+
+    if not message:
+        settings = load_settings(uid)
+        if not settings.get('image_path'):
+            return jsonify({"success": False, "message": "❌ أدخل رسالة أو ارفع صورة"})
+
+    settings = load_settings(uid)
+    image_path = settings.get('image_path')
+
+    if not ud.client_manager:
+        return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
+
+    def send_async():
+        try:
+            ud.client_manager.run_coroutine(
+                ud.client_manager._send_to_groups(groups, message, image_path),
+                timeout=300
+            )
+        except Exception as e:
+            socketio.emit('log_update', {"message": f"❌ خطأ في الإرسال: {str(e)[:150]}"}, to=uid)
+
+    threading.Thread(target=send_async, daemon=True).start()
+    return jsonify({"success": True, "message": f"✅ جارٍ الإرسال إلى {len(groups)} مجموعة..."})
+
+
+@app.route("/api/start_monitoring", methods=["POST"])
+def api_start_monitoring():
+    uid = get_current_user_id()
+    ud = get_or_create_user(uid)
+
+    if not ensure_client_running(uid):
+        return jsonify({"success": False, "message": "❌ فشل في تشغيل العميل"})
+
+    ud = get_or_create_user(uid)
+    if not ud.authenticated:
+        return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
+
+    fresh_settings = load_settings(uid)
+    with USERS_LOCK:
+        ud.monitoring_active = True
+        ud.is_running = True
+        ud.settings = fresh_settings
+
+    watch_words = fresh_settings.get('watch_words', [])
+
+    if ud.client_manager and ud.client_manager.loop and not ud.client_manager.event_handlers_registered:
+        try:
+            asyncio.run_coroutine_threadsafe(
+                ud.client_manager._register_event_handlers(),
+                ud.client_manager.loop
+            )
+        except Exception as reg_err:
+            logger.warning(f"Could not register handlers: {reg_err}")
+
+    socketio.emit('log_update', {
+        "message": f"🚀 بدأت المراقبة - {len(watch_words)} كلمة مراقبة"
+    }, to=uid)
+    socketio.emit('monitoring_status', {"is_running": True, "monitoring_active": True}, to=uid)
+    return jsonify({"success": True, "message": f"✅ تم تشغيل المراقبة"})
+
+
+@app.route("/api/stop_monitoring", methods=["POST"])
+def api_stop_monitoring():
+    uid = get_current_user_id()
+    ud = get_or_create_user(uid)
+    with USERS_LOCK:
+        ud.monitoring_active = False
+        ud.is_running = False
+    socketio.emit('log_update', {"message": "⏹ تم إيقاف المراقبة"}, to=uid)
+    socketio.emit('monitoring_status', {"is_running": False, "monitoring_active": False}, to=uid)
+    return jsonify({"success": True, "message": "✅ تم إيقاف المراقبة"})
+
+
+# ========== المسارات الجديدة للإرسال المتقدم (حفظ، إرسال فوري، مجدول، إيقاف) ==========
+
 def extract_group_entities(text):
     """استخراج معرفات المجموعات من النص (روابط، أيدي، أرقام)"""
     return parse_entities(text)
 
-@app.route("/api/upload_image", methods=["POST"])
-def api_upload_image():
-    """رفع صورة للإرسال"""
-    if 'image' not in request.files:
-        return jsonify({"success": False, "message": "لا توجد صورة"})
-    file = request.files['image']
-    if file.filename == '':
-        return jsonify({"success": False, "message": "لم يتم اختيار ملف"})
-    
-    ext = file.filename.rsplit('.', 1)[-1].lower()
-    if ext not in ['jpg', 'jpeg', 'png', 'gif', 'webp']:
-        return jsonify({"success": False, "message": "نوع الملف غير مدعوم"})
-    
-    filename = f"{uuid.uuid4().hex}.{ext}"
-    filepath = os.path.join(UPLOADS_DIR, filename)
-    file.save(filepath)
-    
-    relative_path = f"/static/uploads/{filename}"
-    return jsonify({"success": True, "path": relative_path, "filename": filename})
 
 @app.route("/api/save_broadcast_settings", methods=["POST"])
 def api_save_broadcast_settings():
@@ -1683,10 +1922,10 @@ def api_save_broadcast_settings():
     groups_text = data.get('groups_text', '')
     message = data.get('message', '')
     image_url = data.get('image_url', '')
-    
+
     # استخراج المعرفات من النص تلقائياً
     extracted_groups = extract_group_entities(groups_text) if groups_text else []
-    
+
     # حفظ الإعدادات في ملف settings
     settings = load_settings(uid)
     settings['broadcast_groups_text'] = groups_text
@@ -1694,14 +1933,14 @@ def api_save_broadcast_settings():
     settings['broadcast_message'] = message
     settings['broadcast_image'] = image_url
     save_settings(uid, settings)
-    
+
     # تحديث كائن المستخدم الحالي
     ud = get_or_create_user(uid)
     ud.settings = settings
     ud.scheduled_groups = extracted_groups
     ud.scheduled_message = message
     ud.scheduled_image = image_url if image_url else None
-    
+
     return jsonify({
         "success": True,
         "extracted_groups": extracted_groups,
@@ -1709,112 +1948,615 @@ def api_save_broadcast_settings():
         "message": f"تم حفظ الإعدادات واستخراج {len(extracted_groups)} مجموعة"
     })
 
-@app.route("/api/send_now", methods=["POST"])
-def api_send_now():
+
+@app.route("/api/send_broadcast_now", methods=["POST"])
+def api_send_broadcast_now():
     """إرسال فوري للرسالة إلى جميع المجموعات المستخرجة"""
     uid = get_current_user_id()
     ud = get_or_create_user(uid)
-    
+
     if not ensure_client_running(uid):
-        return jsonify({"success": False, "message": "العميل غير جاهز، حاول مرة أخرى"})
-    
+        return jsonify({"success": False, "message": "❌ فشل في تشغيل العميل"})
+
+    if not ud.authenticated:
+        return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
+
     settings = load_settings(uid)
     groups = settings.get('broadcast_groups', [])
     message = settings.get('broadcast_message', '')
     image_path = settings.get('broadcast_image', '')
-    
-    if not groups:
-        return jsonify({"success": False, "message": "لا توجد مجموعات محددة. قم بحفظ الإعدادات أولاً."})
-    
-    if not message and not image_path:
-        return jsonify({"success": False, "message": "لا يوجد نص أو صورة للإرسال"})
-    
-    # تنفيذ الإرسال بشكل غير متزامن
-    def send_async():
-        with app.app_context():
-            try:
-                # تحويل مسار الصورة إلى مسار مطلق إذا كان موجوداً
-                abs_image_path = None
-                if image_path and image_path.startswith('/'):
-                    abs_image_path = os.path.join(app.root_path, image_path.lstrip('/'))
-                    if not os.path.exists(abs_image_path):
-                        abs_image_path = None
-                elif image_path and os.path.exists(image_path):
-                    abs_image_path = image_path
-                
-                ud.client_manager.run_coroutine(
-                    ud.client_manager._send_to_groups(groups, message, abs_image_path)
-                )
-                socketio.emit('log_update', {"message": "✅ تم الإرسال الفوري بنجاح"}, to=uid)
-            except Exception as e:
-                socketio.emit('log_update', {"message": f"❌ فشل الإرسال الفوري: {str(e)}"}, to=uid)
-    
-    threading.Thread(target=send_async, daemon=True).start()
-    
-    return jsonify({
-        "success": True,
-        "message": f"بدء الإرسال الفوري إلى {len(groups)} مجموعة",
-        "groups_count": len(groups)
-    })
 
-@app.route("/api/start_scheduled", methods=["POST"])
-def api_start_scheduled():
+    if not groups:
+        return jsonify({"success": False, "message": "❌ لا توجد مجموعات محددة. قم بحفظ الإعدادات أولاً."})
+
+    if not message and not image_path:
+        return jsonify({"success": False, "message": "❌ لا يوجد نص أو صورة للإرسال"})
+
+    if not ud.client_manager:
+        return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
+
+    def send_async():
+        try:
+            ud.client_manager.run_coroutine(
+                ud.client_manager._send_to_groups(groups, message, image_path),
+                timeout=300
+            )
+        except Exception as e:
+            socketio.emit('log_update', {"message": f"❌ خطأ في الإرسال الفوري: {str(e)[:150]}"}, to=uid)
+
+    threading.Thread(target=send_async, daemon=True).start()
+    return jsonify({"success": True, "message": f"✅ بدء الإرسال الفوري إلى {len(groups)} مجموعة..."})
+
+
+@app.route("/api/start_broadcast_scheduled", methods=["POST"])
+def api_start_broadcast_scheduled():
     """بدء الإرسال المجدول (مع إرسال أول دفعة فوراً)"""
     uid = get_current_user_id()
-    data = request.json or {}
-    interval = data.get('interval', 30)
-    
     ud = get_or_create_user(uid)
+
+    if not ensure_client_running(uid):
+        return jsonify({"success": False, "message": "❌ فشل في تشغيل العميل"})
+
+    if not ud.authenticated:
+        return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
+
+    data = request.json or {}
+    # الفاصل الزمني بالدقائق، افتراضي 10 دقائق
+    interval = int(data.get('interval', 10))
+
     settings = load_settings(uid)
     groups = settings.get('broadcast_groups', [])
     message = settings.get('broadcast_message', '')
     image_path = settings.get('broadcast_image', '')
-    
+
     if not groups:
-        return jsonify({"success": False, "message": "لا توجد مجموعات محددة. قم بحفظ الإعدادات أولاً."})
-    
+        return jsonify({"success": False, "message": "❌ لا توجد مجموعات محددة. قم بحفظ الإعدادات أولاً."})
+
     if interval < 1:
-        return jsonify({"success": False, "message": "الفاصل الزمني يجب أن يكون أكبر من 0"})
-    
-    if not ensure_client_running(uid):
-        return jsonify({"success": False, "message": "العميل غير جاهز"})
-    
+        return jsonify({"success": False, "message": "❌ الفاصل الزمني يجب أن يكون أكبر من 0"})
+
+    if not ud.client_manager:
+        return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
+
     # إيقاف أي جدولة سابقة
     if ud.client_manager.scheduled_thread and ud.client_manager.scheduled_thread.is_alive():
         ud.client_manager.stop_scheduled()
         time.sleep(1)
-    
-    # تحويل مسار الصورة إلى مسار مطلق
-    abs_image_path = None
-    if image_path and image_path.startswith('/'):
-        abs_image_path = os.path.join(app.root_path, image_path.lstrip('/'))
-        if not os.path.exists(abs_image_path):
-            abs_image_path = None
-    elif image_path and os.path.exists(image_path):
-        abs_image_path = image_path
-    
-    # بدء الجدولة الجديدة
-    ud.client_manager.start_scheduled(groups, message, abs_image_path, interval)
-    
-    return jsonify({
-        "success": True,
-        "message": f"تم بدء الإرسال المجدول كل {interval} دقيقة (سيتم الإرسال فوراً ثم كل {interval} دقيقة)",
-        "interval": interval
-    })
 
-@app.route("/api/stop_scheduled", methods=["POST"])
-def api_stop_scheduled():
+    # بدء الجدولة الجديدة
+    ud.client_manager.start_scheduled(groups, message, image_path, interval)
+    return jsonify({"success": True, "message": f"✅ بدأ الإرسال المجدول كل {interval} دقيقة"})
+
+
+@app.route("/api/stop_broadcast_scheduled", methods=["POST"])
+def api_stop_broadcast_scheduled():
     """إيقاف الإرسال المجدول"""
     uid = get_current_user_id()
     ud = get_or_create_user(uid)
-    
     if ud.client_manager:
         ud.client_manager.stop_scheduled()
-        return jsonify({"success": True, "message": "تم إيقاف الإرسال المجدول"})
+        return jsonify({"success": True, "message": "✅ تم إيقاف الإرسال المجدول"})
     else:
         return jsonify({"success": False, "message": "لا توجد جدولة نشطة"})
 
 
-# ========== بدء التطبيق ==========
+@app.route("/api/join_group", methods=["POST"])
+def api_join_group():
+    uid = get_current_user_id()
+    ud = get_or_create_user(uid)
+
+    if not ensure_client_running(uid):
+        return jsonify({"success": False, "message": "❌ فشل في تشغيل العميل"})
+
+    ud = get_or_create_user(uid)
+    if not ud.authenticated:
+        return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
+
+    data = request.json or {}
+    link = data.get('link', '').strip()
+
+    if not link:
+        return jsonify({"success": False, "message": "أدخل رابط المجموعة"})
+
+    async def do_join():
+        from telethon import functions
+        try:
+            if 't.me/+' in link or 'joinchat' in link:
+                hash_part = link.split('+')[-1] if '+' in link else link.split('/')[-1]
+                await ud.client_manager.client(functions.messages.ImportChatInviteRequest(hash=hash_part))
+            else:
+                entity = link.split('/')[-1]
+                await ud.client_manager.client(functions.channels.JoinChannelRequest(channel=entity))
+            return {"success": True}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    try:
+        result = ud.client_manager.run_coroutine(do_join())
+        if result['success']:
+            socketio.emit('log_update', {"message": f"✅ تم الانضمام إلى {link}"}, to=uid)
+            return jsonify({"success": True, "message": "✅ تم الانضمام بنجاح"})
+        else:
+            return jsonify({"success": False, "message": f"❌ {result.get('error', 'خطأ')}"})
+    except Exception as e:
+        return jsonify({"success": False, "message": f"❌ {str(e)}"})
+
+
+@app.route("/api/parse_join_links", methods=["POST"])
+def api_parse_join_links():
+    data = request.json or {}
+    raw = data.get('raw', '')
+    entities = parse_entities(raw)
+
+    result = []
+    seen = set()
+    for e in entities:
+        key = e.lower().lstrip('@+')
+        if key not in seen:
+            seen.add(key)
+            if e.startswith('+'):
+                kind = 'invite'
+                label = f'رابط دعوة: ...{e[-8:]}'
+            elif e.lstrip('-').isdigit():
+                kind = 'id'
+                label = f'ID: {e}'
+            else:
+                kind = 'username'
+                label = f'@{e.lstrip("@")}'
+            result.append({"entity": e, "kind": kind, "label": label})
+
+    return jsonify({"success": True, "count": len(result), "links": result})
+
+
+@app.route("/api/bulk_join", methods=["POST"])
+def api_bulk_join():
+    uid = get_current_user_id()
+    ud = get_or_create_user(uid)
+
+    if not ensure_client_running(uid):
+        return jsonify({"success": False, "message": "❌ فشل في تشغيل العميل"})
+
+    ud = get_or_create_user(uid)
+    if not ud.authenticated:
+        return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
+
+    data = request.json or {}
+    links = data.get('links', [])
+
+    if not links:
+        return jsonify({"success": False, "message": "❌ لا توجد روابط"})
+    if not ud.client_manager:
+        return jsonify({"success": False, "message": "❌ الاتصال غير جاهز"})
+
+    async def do_bulk_join():
+        from telethon import functions
+        ok = skip = fail = 0
+        total = len(links)
+        for i, item in enumerate(links):
+            entity_str = item.get('entity', '').strip()
+            label = item.get('label', entity_str)
+            try:
+                if entity_str.startswith('+'):
+                    try:
+                        await ud.client_manager.client(
+                            functions.messages.ImportChatInviteRequest(hash=entity_str[1:])
+                        )
+                        ok += 1
+                        msg = f"✅ [{i+1}/{total}] {label}"
+                    except Exception as je:
+                        if 'Already' in str(je) or 'USER_ALREADY' in str(je):
+                            skip += 1
+                            msg = f"⚠️ [{i+1}/{total}] مسجّل مسبقاً: {label}"
+                        else:
+                            raise je
+                elif entity_str.lstrip('-').isdigit():
+                    chat = await ud.client_manager.client.get_entity(int(entity_str))
+                    await ud.client_manager.client(functions.channels.JoinChannelRequest(channel=chat))
+                    ok += 1
+                    msg = f"✅ [{i+1}/{total}] {label}"
+                else:
+                    username = entity_str.lstrip('@')
+                    await ud.client_manager.client(functions.channels.JoinChannelRequest(channel=username))
+                    ok += 1
+                    msg = f"✅ [{i+1}/{total}] @{username}"
+                socketio.emit('log_update', {"message": msg}, to=uid)
+                socketio.emit('join_progress', {"index": i+1, "total": total, "ok": ok, "skip": skip, "fail": fail}, to=uid)
+                await asyncio.sleep(2)
+
+            except Exception as e:
+                fail += 1
+                err = str(e)
+                if 'Already' in err or 'USER_ALREADY' in err:
+                    skip += 1
+                    fail -= 1
+                    socketio.emit('log_update', {"message": f"⚠️ [{i+1}/{total}] مسجّل: {label}"}, to=uid)
+                else:
+                    socketio.emit('log_update', {"message": f"❌ [{i+1}/{total}] {label}: {err[:60]}"}, to=uid)
+                socketio.emit('join_progress', {"index": i+1, "total": total, "ok": ok, "skip": skip, "fail": fail}, to=uid)
+                await asyncio.sleep(1)
+
+        socketio.emit('bulk_join_done', {"ok": ok, "skip": skip, "fail": fail, "total": total}, to=uid)
+        socketio.emit('log_update', {
+            "message": f"🏁 اكتمل: ✅ {ok} | ⚠️ {skip} مسبقاً | ❌ {fail} فاشل"
+        }, to=uid)
+
+    def run_bulk():
+        try:
+            ud.client_manager.run_coroutine(do_bulk_join(), timeout=600)
+        except Exception as e:
+            socketio.emit('log_update', {"message": f"❌ خطأ: {str(e)[:100]}"}, to=uid)
+
+    threading.Thread(target=run_bulk, daemon=True).start()
+    return jsonify({"success": True, "message": f"⏳ جارٍ الانضمام إلى {len(links)} مجموعة..."})
+
+
+# ========== مسارات البوت التعليمي ==========
+@app.route("/api/learning/toggle", methods=["POST"])
+def api_learning_toggle():
+    uid = get_current_user_id()
+    ud = get_or_create_user(uid)
+
+    if not ud.authenticated or not ud.client_manager:
+        return jsonify({"success": False, "message": "يجب تسجيل الدخول أولاً"})
+
+    bot = get_learning_bot(uid)
+    bot.is_monitoring = not bot.is_monitoring
+
+    if bot.is_monitoring and not bot.client:
+        async def setup_bot():
+            await bot.start_with_client(ud.client_manager.client)
+        try:
+            ud.client_manager.run_coroutine(setup_bot())
+            ud.client_manager.learning_bot = bot
+        except Exception as e:
+            logger.error(f"Failed to start learning bot: {e}")
+            return jsonify({"success": False, "message": str(e)})
+
+    state = "يعمل" if bot.is_monitoring else "متوقف"
+    socketio.emit('log_update', {"message": f"🤖 البوت التعليمي الآن {state}"}, to=uid)
+    return jsonify({"success": True, "active": bot.is_monitoring, "message": f"البوت الآن {state}"})
+
+
+@app.route("/api/learning/toggle_public", methods=["POST"])
+def api_learning_toggle_public():
+    uid = get_current_user_id()
+    bot = get_learning_bot(uid)
+    new_state = bot.toggle_reply_in_groups()
+    state_text = "مفعل" if new_state else "معطل"
+    socketio.emit('log_update', {"message": f"🤖 الرد في المجموعات {state_text}"}, to=uid)
+    return jsonify({"success": True, "reply_in_groups": new_state, "message": f"الرد في المجموعات {state_text}"})
+
+
+@app.route("/api/learning/status")
+def api_learning_status():
+    uid = get_current_user_id()
+    bot = get_learning_bot(uid)
+    return jsonify({"success": True, "active": bot.is_monitoring, "reply_in_groups": bot.reply_in_groups, "unknown_count": len(bot.unknown_requests)})
+
+
+@app.route("/api/learning/services")
+def api_learning_services():
+    uid = get_current_user_id()
+    bot = get_learning_bot(uid)
+    return jsonify({"success": True, "services": bot.get_services()})
+
+
+@app.route("/api/learning/teach", methods=["POST"])
+def api_learning_teach():
+    uid = get_current_user_id()
+    data = request.json or {}
+    name = data.get('service', '').strip()
+    desc = data.get('description', '').strip()
+    questions = data.get('questions', ["شنو التفاصيل؟", "متى تحتاجه؟"])
+    keywords = data.get('intent_keywords', [name])
+
+    if not name or not desc:
+        return jsonify({"success": False, "message": "الخدمة والوصف مطلوبان"})
+
+    bot = get_learning_bot(uid)
+    if bot.add_service(name, desc, questions, keywords):
+        socketio.emit('log_update', {"message": f"📚 تم تعلم خدمة جديدة: {name}"}, to=uid)
+        return jsonify({"success": True, "message": f"✅ تم تعلم خدمة {name} بنجاح"})
+    return jsonify({"success": False, "message": "فشل في حفظ الخدمة"})
+
+
+@app.route("/api/learning/delete", methods=["POST"])
+def api_learning_delete():
+    uid = get_current_user_id()
+    data = request.json or {}
+    name = data.get('service', '').strip()
+
+    if not name:
+        return jsonify({"success": False, "message": "اسم الخدمة مطلوب"})
+
+    bot = get_learning_bot(uid)
+    if bot.delete_service(name):
+        socketio.emit('log_update', {"message": f"🗑️ تم حذف خدمة: {name}"}, to=uid)
+        return jsonify({"success": True, "message": f"✅ تم حذف خدمة {name}"})
+    return jsonify({"success": False, "message": "الخدمة غير موجودة"})
+
+
+@app.route("/api/learning/unknown")
+def api_learning_unknown():
+    uid = get_current_user_id()
+    bot = get_learning_bot(uid)
+    return jsonify({"success": True, "requests": bot.get_unknown_requests()})
+
+
+@app.route("/api/learning/clear_unknown", methods=["POST"])
+def api_learning_clear_unknown():
+    uid = get_current_user_id()
+    bot = get_learning_bot(uid)
+    bot.clear_unknown()
+    return jsonify({"success": True, "message": "تم مسح الطلبات غير المعروفة"})
+
+
+@app.route("/api/learning/teach_from_unknown", methods=["POST"])
+def api_learning_teach_from_unknown():
+    uid = get_current_user_id()
+    data = request.json or {}
+    index = data.get('index', -1)
+    name = data.get('service', '').strip()
+    desc = data.get('description', '').strip()
+
+    if index < 0:
+        return jsonify({"success": False, "message": "فهرس الطلب مطلوب"})
+
+    bot = get_learning_bot(uid)
+    unknown_list = bot.get_unknown_requests()
+    if index >= len(unknown_list):
+        return jsonify({"success": False, "message": "الطلب غير موجود"})
+
+    if not name or not desc:
+        return jsonify({"success": False, "message": "الخدمة والوصف مطلوبان"})
+
+    if bot.add_service(name, desc):
+        bot.unknown_requests.pop(index)
+        socketio.emit('log_update', {"message": f"📚 تم تعلم خدمة جديدة من الطلب: {name}"}, to=uid)
+        return jsonify({"success": True, "message": f"✅ تم تعلم خدمة {name} بنجاح"})
+
+    return jsonify({"success": False, "message": "فشل في حفظ الخدمة"})
+
+
+# ========== مسارات الإدارة (Admin API) ==========
+@app.route("/admin/api/login", methods=["POST"])
+def admin_login():
+    data = request.json or {}
+    username = data.get('username', '')
+    password = data.get('password', '')
+    if username == ADMIN_USERNAME and password == ADMIN_PASSWORD:
+        session['admin_authenticated'] = True
+        return jsonify({"success": True, "message": "تم تسجيل الدخول بنجاح"})
+    return jsonify({"success": False, "message": "اسم المستخدم أو كلمة المرور غير صحيحة"})
+
+
+@app.route("/admin/api/logout", methods=["POST"])
+def admin_logout():
+    session.pop('admin_authenticated', None)
+    return jsonify({"success": True})
+
+
+@app.route("/admin/api/check")
+def admin_check():
+    if session.get('admin_authenticated'):
+        return jsonify({"authenticated": True})
+    return jsonify({"authenticated": False})
+
+
+@app.route("/admin/api/users")
+def admin_api_users():
+    if not session.get('admin_authenticated'):
+        return jsonify({"error": "Unauthorized"}), 401
+    users_data = []
+    with USERS_LOCK:
+        for ud in list(USERS.values()):
+            users_data.append(ud.to_dict())
+    return jsonify({"success": True, "users": users_data})
+
+
+@app.route("/admin/api/user/<path:user_id>", methods=["POST"])
+def admin_user_action(user_id):
+    if not session.get('admin_authenticated'):
+        return jsonify({"error": "Unauthorized"}), 401
+    if user_id not in USERS:
+        return jsonify({"success": False, "message": "مستخدم غير موجود"}), 404
+    data = request.json or {}
+    action = data.get("action")
+    if action == "block":
+        blocked = data.get("blocked", True)
+        with USERS_LOCK:
+            ud = USERS.get(user_id)
+            if ud:
+                ud.blocked = blocked
+                settings = load_settings(user_id)
+                settings['blocked'] = blocked
+                save_settings(user_id, settings)
+        return jsonify({"success": True, "blocked": blocked})
+    elif action == "disable":
+        disabled = data.get("disabled", True)
+        with USERS_LOCK:
+            ud = USERS.get(user_id)
+            if ud:
+                ud.disabled = disabled
+                settings = load_settings(user_id)
+                settings['disabled'] = disabled
+                save_settings(user_id, settings)
+        return jsonify({"success": True, "disabled": disabled})
+    return jsonify({"success": False, "message": "إجراء غير معروف"}), 400
+
+
+@app.route("/admin/api/fetch_chats/<path:user_id>")
+def admin_fetch_chats(user_id):
+    if not session.get('admin_authenticated'):
+        return jsonify({"error": "Unauthorized"}), 401
+    if user_id not in USERS:
+        return jsonify({"success": False, "message": "مستخدم غير موجود"}), 404
+    ud = get_or_create_user(user_id)
+    if not ud.authenticated:
+        return jsonify({"success": False, "message": "المستخدم غير مسجل دخول"}), 400
+    if not ud.client_manager:
+        return jsonify({"success": False, "message": "العميل غير جاهز"}), 400
+    try:
+        async def get_chats():
+            dialogs = await ud.client_manager.client.get_dialogs()
+            chats = []
+            for d in dialogs:
+                entity = d.entity
+                chat_type = "unknown"
+                if hasattr(entity, 'megagroup') and entity.megagroup:
+                    chat_type = "supergroup"
+                elif hasattr(entity, 'broadcast') and entity.broadcast:
+                    chat_type = "channel"
+                elif hasattr(entity, 'group') and entity.group:
+                    chat_type = "group"
+                else:
+                    chat_type = "user"
+                if chat_type in ["group", "supergroup", "channel"]:
+                    username = getattr(entity, 'username', None)
+                    link = f"https://t.me/{username}" if username else f"https://t.me/c/{entity.id}"
+                    chats.append({
+                        "id": entity.id,
+                        "title": entity.title,
+                        "username": username,
+                        "link": link,
+                        "type": chat_type
+                    })
+            return chats
+        chats = ud.client_manager.run_coroutine(get_chats(), timeout=60)
+        return jsonify({"success": True, "chats": chats})
+    except Exception as e:
+        logger.error(f"Fetch chats error: {e}")
+        return jsonify({"success": False, "message": str(e)}), 500
+
+
+@app.route("/admin/api/user_alerts/<path:user_id>")
+def admin_user_alerts(user_id):
+    if not session.get('admin_authenticated'):
+        return jsonify({"error": "Unauthorized"}), 401
+    if user_id not in USERS:
+        return jsonify({"success": False, "message": "مستخدم غير موجود"}), 404
+    ud = get_or_create_user(user_id)
+    return jsonify({"success": True, "alerts": ud.alerts[:50]})
+
+
+@app.route("/admin/api/search/<path:user_id>", methods=["POST"])
+def admin_search(user_id):
+    if not session.get('admin_authenticated'):
+        return jsonify({"error": "Unauthorized"}), 401
+    if user_id not in USERS:
+        return jsonify({"success": False, "message": "مستخدم غير موجود"}), 404
+    ud = get_or_create_user(user_id)
+    if not ud.authenticated or not ud.client_manager:
+        return jsonify({"success": False, "message": "المستخدم غير مسجل دخول"}), 400
+    data = request.json or {}
+    query = data.get("query", "")
+    search_type = data.get("search_type", "text")
+    exclude_chats = data.get("exclude_chats", [])
+
+    try:
+        results = ud.client_manager.search_messages(query, search_type, exclude_chats)
+        return jsonify({"success": True, "results": results})
+    except Exception as e:
+        logger.error(f"Search error: {e}")
+        return jsonify({"success": False, "message": str(e)}), 500
+
+
+@app.route("/admin/api/export")
+def admin_export_data():
+    if not session.get('admin_authenticated'):
+        return jsonify({"error": "Unauthorized"}), 401
+    export_data = {}
+    with USERS_LOCK:
+        active_users = list(USERS.items())
+    for uid, ud in active_users:
+        slot = get_slot_from_uid(uid)
+        user_data = {
+            "user_id": uid,
+            "name": PREDEFINED_USERS.get(slot, {}).get("name", uid),
+            "phone": ud.phone_number,
+            "authenticated": ud.authenticated,
+            "last_seen": ud.last_seen.isoformat() if ud.last_seen else None,
+            "blocked": ud.blocked,
+            "disabled": ud.disabled,
+            "groups": ud.settings.get("groups", []),
+            "watch_words": ud.settings.get("watch_words", []),
+            "auto_replies": ud.auto_replies,
+            "sent_batches": ud.sent_batches,
+            "alerts": ud.alerts[:100],
+            "stats": ud.stats,
+            "settings": ud.settings
+        }
+        export_data[uid] = user_data
+    export_data["exported_at"] = datetime.now().isoformat()
+    response = jsonify(export_data)
+    response.headers["Content-Disposition"] = "attachment; filename=telegram_export.json"
+    return response
+
+
+@app.route("/admin/api/restart", methods=["POST"])
+def admin_restart():
+    if not session.get('admin_authenticated'):
+        return jsonify({"error": "Unauthorized"}), 401
+    try:
+        def restart():
+            time.sleep(1)
+            os._exit(0)
+        threading.Thread(target=restart, daemon=True).start()
+        return jsonify({"success": True, "message": "جارٍ إعادة تشغيل الخادم..."})
+    except Exception as e:
+        return jsonify({"success": False, "message": str(e)}), 500
+
+
+# ========== Socket.IO Events ==========
+@socketio.on('connect')
+def handle_connect():
+    uid = get_current_user_id()
+    join_room(uid)
+    get_or_create_user(uid)
+    update_last_seen(uid)
+    emit('connection_confirmed', {'user_id': uid})
+    logger.info(f"✅ Connected: {uid}")
+
+
+@socketio.on('join_user_room')
+def handle_join_room(data):
+    uid = get_current_user_id()
+    join_room(uid)
+
+
+@socketio.on('disconnect')
+def handle_disconnect():
+    uid = get_current_user_id()
+    leave_room(uid)
+
+
+@socketio.on('heartbeat')
+def handle_heartbeat(data):
+    pass
+
+
+def load_all_sessions():
+    logger.info("Loading existing sessions...")
+    for filename in os.listdir(SESSIONS_DIR):
+        if filename.endswith('.json'):
+            uid = filename.split('.json')[0]
+            settings = load_settings(uid)
+            if settings.get('phone'):
+                ud = get_or_create_user(uid)
+                if settings.get('monitoring_active'):
+                    ud.monitoring_active = True
+                    ud.is_running = True
+                if settings.get('scheduled_active') and settings.get('scheduled_interval'):
+                    ud.scheduled_active = True
+                    ud.scheduled_interval = settings.get('scheduled_interval', 0)
+                    ud.scheduled_groups = settings.get('scheduled_groups', [])
+                    ud.scheduled_message = settings.get('scheduled_message', '')
+                    ud.scheduled_image = settings.get('scheduled_image')
+                logger.info(f"Loaded settings for {uid}")
+
+
 if __name__ == '__main__':
-    socketio.run(app, host='0.0.0.0', port=5000, debug=True)
+    load_all_sessions()
+    port = int(os.environ.get('PORT', 5000))
+    logger.info(f"🚀 Starting on port {port}")
+    socketio.run(app, host='0.0.0.0', port=port, debug=False, allow_unsafe_werkzeug=True)
