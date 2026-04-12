@@ -4,14 +4,13 @@ import time
 import logging
 import asyncio
 import threading
+import queue
 import re
 import uuid
 from threading import Lock
 from datetime import datetime
-from functools import wraps
 from flask import Flask, session, request, jsonify, render_template, send_from_directory
 from flask_socketio import SocketIO, emit, join_room, leave_room
-from telethon import events
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -20,9 +19,6 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("SESSION_SECRET", "telegram_secret_2024")
 app.config['PERMANENT_SESSION_LIFETIME'] = 3600 * 24 * 30
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
-
-ADMIN_USERNAME = "admin"
-ADMIN_PASSWORD = "772997043anwer"
 
 socketio = SocketIO(
     app,
@@ -43,37 +39,50 @@ os.makedirs(UPLOADS_DIR, exist_ok=True)
 
 API_ID = 22043994
 API_HASH = '56f64582b363d367280db96586b97801'
-DATA_FILE = "academic_knowledge.json"
 
-# ========== دوال استخراج الروابط والكلمات ==========
+
 def parse_entities(raw_text):
+    """استخراج معرفات/روابط المجموعات من نص مختلط تلقائياً"""
     entities = []
     found_raw = set()
+
     def add(val):
         k = val.lower().lstrip('@')
         if k not in found_raw and len(k) >= 4:
             found_raw.add(k)
             entities.append(val)
+
+    # روابط دعوة t.me/+HASH
     for m in re.findall(r'https?://t\.me/\+([A-Za-z0-9_-]+)', raw_text):
         add(f"+{m}")
+    # روابط joinchat
     for m in re.findall(r'https?://t\.me/joinchat/([A-Za-z0-9_-]+)', raw_text):
         add(m)
+    # روابط t.me/username عادية
     for m in re.findall(r'https?://t\.me/([A-Za-z][A-Za-z0-9_]{3,})', raw_text):
         add(m)
+    # t.me مختصرة بدون http
     for m in re.findall(r'(?<![/\w@])t\.me/\+?([A-Za-z0-9_-]{4,})', raw_text):
         add(m)
+    # @username
     for m in re.findall(r'@([A-Za-z0-9_]{5,})', raw_text):
         add(m)
+    # معرفات رقمية (chat IDs) مثل -100xxxxxxxx
     for m in re.findall(r'(?<!\d)(-100\d{9,})(?!\d)', raw_text):
         add(m)
+
+    # إذا لا يوجد شيء مستخرج بالأنماط، قسّم بأي فاصل
     if not entities:
         for part in re.split(r'[\n,،\s|؛;/\\]+', raw_text):
             p = part.strip().lstrip('@')
             if p and len(p) >= 5 and not re.search(r'[أ-ي]', p) and re.match(r'^[A-Za-z0-9_+-]+$', p):
                 add(p)
+
     return entities
 
+
 def parse_keywords(raw_text):
+    """استخراج كلمات المراقبة من نص مختلط"""
     seen = set()
     kws = []
     for kw in re.split(r'[\n,،|؛;]+', raw_text):
@@ -94,6 +103,7 @@ PREDEFINED_USERS = {
 USERS = {}
 USERS_LOCK = Lock()
 
+
 def save_settings(user_id, settings):
     try:
         path = os.path.join(SESSIONS_DIR, f"{user_id}.json")
@@ -103,6 +113,7 @@ def save_settings(user_id, settings):
     except Exception as e:
         logger.error(f"Save settings error: {e}")
         return False
+
 
 def load_settings(user_id):
     try:
@@ -114,248 +125,13 @@ def load_settings(user_id):
         logger.error(f"Load settings error: {e}")
     return {}
 
-# ========== البوت التعليمي (لهجة غير رسمية) ==========
-class LearningBot:
-    def __init__(self, user_id=None):
-        self.user_id = user_id
-        self.client = None
-        self.is_monitoring = False
-        self.reply_in_groups = False
-        self.knowledge = self.load_knowledge()
-        self.unknown_requests = []
-        self.conversations = {}
 
-    def load_knowledge(self):
-        if os.path.exists(DATA_FILE):
-            try:
-                with open(DATA_FILE, "r", encoding="utf-8") as f:
-                    return json.load(f)
-            except:
-                pass
-        return {
-            "حل واجب": {
-                "description": "حل الواجبات والمسائل الدراسية",
-                "questions": ["وش المادة؟", "كم سؤال؟", "متى تحتاجه؟"],
-                "intent_keywords": ["حل", "واجب", "مسألة", "سؤال", "تمارين"]
-            },
-            "بحث": {
-                "description": "إعداد البحوث الأكاديمية",
-                "questions": ["وش موضوع البحث؟", "كم صفحة؟", "تريد مراجع؟"],
-                "intent_keywords": ["بحث", "تقرير", "مشروع", "دراسة"]
-            },
-            "تلخيص": {
-                "description": "تلخيص الكتب والمحاضرات",
-                "questions": ["وش المحتوى؟", "كم صفحة؟", "ملخص مفصل ولا مختصر؟"],
-                "intent_keywords": ["تلخيص", "ملخص", "اختصار"]
-            },
-            "ترجمة": {
-                "description": "ترجمة النصوص",
-                "questions": ["اللغة المصدر؟", "كم كلمة؟", "أكاديمية ولا عادية؟"],
-                "intent_keywords": ["ترجمة", "ترجم", "نقل"]
-            }
-        }
-
-    def save_knowledge(self):
-        with open(DATA_FILE, "w", encoding="utf-8") as f:
-            json.dump(self.knowledge, f, ensure_ascii=False, indent=4)
-
-    async def start_with_client(self, client):
-        self.client = client
-        self.register_handlers()
-        logger.info(f"✅ البوت التعليمي بدأ للمستخدم {self.user_id}")
-
-    def register_handlers(self):
-        @self.client.on(events.NewMessage)
-        async def handler(event):
-            if not self.is_monitoring:
-                return
-            await self.handle_message(event)
-
-    def detect_service(self, text):
-        text_low = text.lower()
-        best_match = None
-        best_score = 0
-        for service, data in self.knowledge.items():
-            for kw in data.get("intent_keywords", []):
-                if kw in text_low:
-                    score = len(kw)
-                    if score > best_score:
-                        best_score = score
-                        best_match = service
-        return best_match
-
-    async def handle_message(self, event):
-        try:
-            text = event.message.text
-            if not text or len(text) < 5:
-                return
-
-            sender = await event.get_sender()
-            sender_id = sender.id
-            sender_name = getattr(sender, 'first_name', '') or getattr(sender, 'username', '') or 'عزيزي'
-            is_group = event.is_group
-            chat_id = event.chat_id
-
-            if is_group:
-                conv_key = f"group_{chat_id}_{sender_id}"
-            else:
-                conv_key = f"private_{sender_id}"
-
-            if conv_key in self.conversations:
-                await self.handle_active_conversation(event, sender, conv_key, text, sender_name)
-                return
-
-            if is_group and not self.reply_in_groups:
-                return
-
-            service = self.detect_service(text)
-            if service:
-                await self.start_service_conversation(event, sender, conv_key, service, sender_name)
-            else:
-                if any(kw in text.lower() for kw in ["محتاج", "ابي", "اريد", "مساعدة", "يساعد"]):
-                    self.unknown_requests.append({
-                        "raw_text": text,
-                        "suggested_name": text[:50],
-                        "time": datetime.now().strftime("%Y-%m-%d %H:%M"),
-                        "chat_id": chat_id,
-                        "sender_name": sender_name
-                    })
-                    socketio.emit('new_unknown', self.unknown_requests[-1], to=self.user_id)
-
-        except Exception as e:
-            logger.error(f"خطأ في البوت: {e}")
-
-    async def start_service_conversation(self, event, sender, conv_key, service, sender_name):
-        intro_msg = self.get_intro_message(service, sender_name)
-        await event.reply(intro_msg)
-
-        data = self.knowledge[service]
-        self.conversations[conv_key] = {
-            "service": service,
-            "step": -1,
-            "details": {},
-            "questions": data["questions"],
-            "sender_name": sender_name,
-            "service_type": None
-        }
-        socketio.emit('log_update', {"message": f"🤖 بدأ محادثة {service} مع {sender_name}"}, to=self.user_id)
-
-    def get_intro_message(self, service, sender_name):
-        if service == "حل واجب":
-            return f"ابشر وش عندك اخوي بساعدك فية. واجب ولا اختبار؟"
-        elif service == "بحث":
-            return f"هلا اخوي وش بحثك ابشر بسوية لك"
-        elif service == "تلخيص":
-            return f"اهلا وش المحتوى اللي تبي تلخيصه؟"
-        elif service == "ترجمة":
-            return f"مرحبًا وش النص اللي تبي ترجمته؟"
-        else:
-            return f"ابشر وش تحتاج؟ خبرني التفاصيل"
-
-    async def handle_active_conversation(self, event, sender, conv_key, text, sender_name):
-        conv = self.conversations[conv_key]
-        step = conv["step"]
-        service = conv["service"]
-        questions = conv["questions"]
-
-        if step == -1:
-            text_low = text.lower()
-            if "واجب" in text_low:
-                service_type = "واجب"
-                await event.reply("ابشر ارسل واجبك وابشر ما يهمك")
-            elif "اختبار" in text_low or "كويز" in text_low:
-                service_type = "اختبار"
-                await event.reply("متى اختبارك؟")
-            elif "بحث" in text_low or "مشروع" in text_low:
-                service_type = "بحث"
-                await event.reply("ابشر وش بحثك؟ ارسل العنوان والتفاصيل")
-            elif "تلخيص" in text_low:
-                service_type = "تلخيص"
-                await event.reply("ارسل النص اللي تبي تلخيصه")
-            else:
-                service_type = "خدمة"
-                await event.reply("شنو التفاصيل بالضبط؟")
-            conv["service_type"] = service_type
-            conv["step"] = 0
-            return
-
-        if step < len(questions):
-            conv["details"][f"q{step+1}"] = text
-            conv["step"] = step + 1
-            if step + 1 < len(questions):
-                next_q = questions[step + 1]
-                await event.reply(next_q)
-            else:
-                details_text = "\n".join([f"- {q}: {a}" for q, a in zip(questions, conv["details"].values())])
-                final_msg = (
-                    f"ممتاز {sender_name} ✅\n\n"
-                    f"اهلين اخوي  {conv['service_type']}.\n"
-                    f"التفاصيل:\n{details_text}\n\n"
-                    f"ذاذا  في اي اضافة خبرني 😊"
-                )
-                await event.reply(final_msg)
-                del self.conversations[conv_key]
-                socketio.emit('log_update', {"message": f"🤖 اكتمل طلب {service} من {sender_name}"}, to=self.user_id)
-
-    async def handle_alert(self, alert, sender_id, sender_name, chat_title, keyword):
-        if not self.is_monitoring:
-            return
-        try:
-            msg = f"ابشر وش تحتاج؟ {keyword} عندي خدمة تساعدك"
-            await self.client.send_message(sender_id, msg)
-            socketio.emit('log_update', {"message": f"🤖 تم التواصل مع {sender_name} بخصوص {keyword}"}, to=self.user_id)
-        except Exception as e:
-            logger.error(f"خطأ في معالجة التنبيه: {e}")
-
-    def get_unknown_requests(self):
-        return self.unknown_requests
-
-    def clear_unknown(self):
-        self.unknown_requests = []
-
-    def add_service(self, name, desc, questions=None, keywords=None):
-        if name and desc:
-            self.knowledge[name] = {
-                "description": desc,
-                "questions": questions or ["شنو التفاصيل؟", "متى تحتاجه؟"],
-                "intent_keywords": keywords or [name]
-            }
-            self.save_knowledge()
-            return True
-        return False
-
-    def delete_service(self, name):
-        if name in self.knowledge:
-            del self.knowledge[name]
-            self.save_knowledge()
-            return True
-        return False
-
-    def get_services(self):
-        return self.knowledge
-
-    def toggle_reply_in_groups(self):
-        self.reply_in_groups = not self.reply_in_groups
-        return self.reply_in_groups
-
-
-learning_bots = {}
-LEARNING_LOCK = Lock()
-
-def get_learning_bot(user_id):
-    with LEARNING_LOCK:
-        if user_id not in learning_bots:
-            learning_bots[user_id] = LearningBot(user_id)
-        return learning_bots[user_id]
-
-
-# ========== دوال المستخدم وإدارة الجلسات ==========
 class UserData:
     def __init__(self, user_id):
         self.user_id = user_id
         self.client_manager = None
         self.settings = {}
-        self.stats = {"sent": 0, "errors": 0, "alerts": 0, "replies": 0}
+        self.stats = {"sent": 0, "errors": 0, "alerts": 0}
         self.connected = False
         self.authenticated = False
         self.awaiting_code = False
@@ -366,36 +142,9 @@ class UserData:
         self.thread = None
         self.phone_number = None
         self.auto_replies = []
-        self.telegram_name = None
+        # سجل الرسائل المُرسلة جماعياً في الجلسة الحالية
+        # [{id, text, has_media, sent_at, entries:[{chat_id,msg_id,chat_title}]}]
         self.sent_batches = []
-        self.pending_auto_code = None
-        self.last_seen = None
-        self.blocked = False
-        self.disabled = False
-        self.alerts = []
-        self.scheduled_active = False
-        self.scheduled_interval = 0
-        self.scheduled_groups = []
-        self.scheduled_message = ""
-        self.scheduled_image = None
-
-    def to_dict(self):
-        slot = self.user_id.split('__', 1)[1] if '__' in self.user_id else self.user_id
-        return {
-            "user_id": self.user_id,
-            "name": PREDEFINED_USERS.get(slot, {}).get("name", slot),
-            "phone": self.phone_number,
-            "authenticated": self.authenticated,
-            "last_seen": self.last_seen.isoformat() if self.last_seen else None,
-            "blocked": self.blocked,
-            "disabled": self.disabled,
-            "groups": self.settings.get("groups", []),
-            "watch_words": self.settings.get("watch_words", []),
-            "auto_replies": self.auto_replies,
-            "alerts_count": len(self.alerts),
-            "monitoring_active": self.monitoring_active,
-            "scheduled_active": self.scheduled_active,
-        }
 
 
 class TelegramClientManager:
@@ -409,32 +158,21 @@ class TelegramClientManager:
         self.event_handlers_registered = False
         self.scheduled_thread = None
         self.scheduled_stop = threading.Event()
-        self.keep_alive = True
-        self.learning_bot = None
 
     def start_client_thread(self):
         if self.thread and self.thread.is_alive():
-            if self.is_ready.is_set() and self.client and self.client.is_connected():
-                return True
-            else:
-                logger.warning(f"Client thread for {self.user_id} is alive but not ready, stopping it")
-                self.stop()
-                self.thread.join(timeout=3)
-                self.thread = None
-
+            return True
         self.stop_flag.clear()
         self.is_ready.clear()
-        self.keep_alive = True
         self.thread = threading.Thread(target=self._run_client_loop, daemon=True)
         self.thread.start()
-        ready = self.is_ready.wait(timeout=30)
-        if not ready:
-            logger.error(f"Client thread for {self.user_id} did not become ready within 30 seconds")
-        return ready
+        return self.is_ready.wait(timeout=30)
 
     def _run_client_loop(self):
         try:
-            from telethon import TelegramClient
+            from telethon import TelegramClient, events
+            from telethon.sessions import StringSession
+
             self.loop = asyncio.new_event_loop()
             asyncio.set_event_loop(self.loop)
 
@@ -448,7 +186,7 @@ class TelegramClientManager:
 
             self.loop.run_until_complete(self._client_main())
         except Exception as e:
-            logger.error(f"Client thread error for {self.user_id}: {e}")
+            logger.error(f"Client thread error: {e}")
             self.is_ready.set()
         finally:
             if self.loop and not self.loop.is_closed():
@@ -458,9 +196,6 @@ class TelegramClientManager:
         try:
             await self.client.connect()
             self.is_ready.set()
-            logger.info(f"Client for {self.user_id} connected")
-
-            await self._register_event_handlers()
 
             if await self.client.is_user_authorized():
                 with USERS_LOCK:
@@ -468,64 +203,39 @@ class TelegramClientManager:
                     if ud:
                         ud.authenticated = True
                         ud.connected = True
-                        if ud.settings.get('monitoring_active'):
-                            ud.monitoring_active = True
-                            ud.is_running = True
-                        if ud.settings.get('scheduled_active'):
-                            ud.scheduled_active = True
-                            ud.scheduled_interval = ud.settings.get('scheduled_interval', 0)
-                            ud.scheduled_groups = ud.settings.get('scheduled_groups', [])
-                            ud.scheduled_message = ud.settings.get('scheduled_message', '')
-                            ud.scheduled_image = ud.settings.get('scheduled_image')
-                            if ud.scheduled_active and ud.scheduled_interval > 0 and ud.scheduled_groups:
-                                self.start_scheduled(
-                                    ud.scheduled_groups,
-                                    ud.scheduled_message,
-                                    ud.scheduled_image,
-                                    ud.scheduled_interval
-                                )
-                try:
-                    me = await self.client.get_me()
-                    if me:
-                        tg_name = (getattr(me, 'first_name', '') or '') + (' ' + (getattr(me, 'last_name', '') or '')).rstrip()
-                        tg_name = tg_name.strip()
-                        with USERS_LOCK:
-                            ud2 = USERS.get(self.user_id)
-                            if ud2 and tg_name:
-                                ud2.telegram_name = tg_name
-                        socketio.emit('telegram_name_update', {'name': tg_name}, to=self.user_id)
-                except Exception as me_err:
-                    logger.warning(f"Could not get 'me' for {self.user_id}: {me_err}")
-
-                bot = get_learning_bot(self.user_id)
-                if bot.is_monitoring:
-                    await bot.start_with_client(self.client)
-                    self.learning_bot = bot
-
+                await self._register_event_handlers()
                 logger.info(f"✅ {self.user_id} auto-authorized")
-            else:
-                logger.info(f"Client for {self.user_id} not authorized yet")
 
-            last_ping = time.time()
-            while not self.stop_flag.is_set() and self.keep_alive:
-                await asyncio.sleep(5)
-                try:
-                    if time.time() - last_ping > 30:
-                        last_ping = time.time()
-                        if self.client and self.client.is_connected():
-                            await self.client.get_me()
-                        else:
-                            logger.warning(f"Client {self.user_id} disconnected, reconnecting...")
-                            await self.client.connect()
-                except Exception as e:
-                    logger.error(f"Keep-alive error for {self.user_id}: {e}")
-                    try:
-                        await self.client.connect()
-                    except:
-                        pass
+            check_counter = 0
+            while not self.stop_flag.is_set():
+                await asyncio.sleep(1)
+                check_counter += 1
+                # فحص صلاحية الجلسة كل 30 ثانية
+                if check_counter >= 30:
+                    check_counter = 0
+                    with USERS_LOCK:
+                        ud = USERS.get(self.user_id)
+                        was_auth = ud.authenticated if ud else False
+                    if was_auth:
+                        try:
+                            still_auth = await self.client.is_user_authorized()
+                            if not still_auth:
+                                logger.warning(f"⚠️ {self.user_id} session no longer valid")
+                                await self._handle_session_revoked()
+                                break
+                        except Exception as check_err:
+                            err_str = str(check_err)
+                            if any(k in err_str for k in ['AuthKey', 'Unauthorized', 'revoked', 'AUTH_KEY']):
+                                await self._handle_session_revoked()
+                                break
 
         except Exception as e:
-            logger.error(f"Client main error for {self.user_id}: {e}")
+            err_str = str(e)
+            if any(k in err_str for k in ['AuthKeyUnregistered', 'AuthKeyInvalid', 'UserDeactivated', 'AUTH_KEY_UNREGISTERED', 'SESSION_REVOKED']):
+                logger.warning(f"🔴 {self.user_id} auth key error: {e}")
+                await self._handle_session_revoked()
+            else:
+                logger.error(f"Client main error: {e}")
         finally:
             if self.client:
                 try:
@@ -534,6 +244,7 @@ class TelegramClientManager:
                     pass
 
     async def _handle_session_revoked(self):
+        """معالجة إلغاء الجلسة من تيليجرام"""
         logger.info(f"🔴 Session revoked for {self.user_id}")
         with USERS_LOCK:
             ud = USERS.get(self.user_id)
@@ -544,34 +255,40 @@ class TelegramClientManager:
                 ud.awaiting_password = False
                 ud.monitoring_active = False
                 ud.is_running = False
-                ud.scheduled_active = False
 
+        # حذف ملفات الجلسة
         for suffix in ['_session', '_session.session']:
             path = os.path.join(SESSIONS_DIR, f"{self.user_id}{suffix}")
             if os.path.exists(path):
                 try:
                     os.remove(path)
-                except:
-                    pass
+                    logger.info(f"Removed: {path}")
+                except Exception as rm_err:
+                    logger.warning(f"Cannot remove {path}: {rm_err}")
 
+        # تحديث الإعدادات المحفوظة
         settings = load_settings(self.user_id)
         settings.pop('phone', None)
         save_settings(self.user_id, settings)
 
+        # إشعار الواجهة الأمامية
         socketio.emit('session_revoked', {
             "message": "⚠️ تم إلغاء الجلسة من تيليجرام - يرجى تسجيل الدخول مجدداً"
         }, to=self.user_id)
         socketio.emit('log_update', {
             "message": "🔴 الجلسة أُلغيت من تيليجرام - تم قطع الاتصال تلقائياً"
         }, to=self.user_id)
+
         self.stop_flag.set()
 
     async def _start_code_listener(self):
+        """مراقبة كود التحقق القادم من تيليجرام (777000) وإرساله للواجهة تلقائياً"""
         try:
             from telethon import events as telethon_events
             from telethon.tl.types import UpdateServiceNotification
 
             code_found = asyncio.Event()
+            # نمط يطابق 5 أو 6 أرقام (أكواد تيليجرام)
             CODE_PATTERN = re.compile(r'\b(\d{5,6})\b')
 
             def _emit_code(code):
@@ -580,31 +297,57 @@ class TelegramClientManager:
                 socketio.emit('log_update', {
                     'message': f'📩 تم استلام كود التحقق ({code}) تلقائياً'
                 }, to=self.user_id)
+                logger.info(f"Auto-code sent for {self.user_id}: {code}")
 
+            # مستمع 1: Service Notifications (تعمل قبل تسجيل الدخول)
             @self.client.on(telethon_events.Raw(UpdateServiceNotification))
             async def service_notif_handler(update):
                 if code_found.is_set():
                     return
                 text = getattr(update, 'message', '') or ''
+                logger.info(f"ServiceNotif for {self.user_id}: {text[:80]}")
                 match = CODE_PATTERN.search(text)
                 if match:
                     _emit_code(match.group(1))
 
+            # مستمع 2: رسائل مباشرة من رقم خدمة تيليجرام
             @self.client.on(telethon_events.NewMessage(from_users=777000))
             async def telegram_svc_handler(event):
                 if code_found.is_set():
                     return
                 text = event.message.message or ''
+                logger.info(f"Msg from 777000 for {self.user_id}: {text[:80]}")
                 match = CODE_PATTERN.search(text)
                 if match:
                     _emit_code(match.group(1))
 
+            # مستمع 3: أي رسالة تحتوي على كلمة "login code" أو "كود"
+            @self.client.on(telethon_events.NewMessage())
+            async def any_code_handler(event):
+                if code_found.is_set():
+                    return
+                text = (event.message.message or '').lower()
+                if 'login code' in text or 'your code' in text or 'verification' in text:
+                    match = CODE_PATTERN.search(text)
+                    if match:
+                        _emit_code(match.group(1))
+
+            # انتظر حتى 120 ثانية
             await asyncio.wait_for(code_found.wait(), timeout=120)
 
         except asyncio.TimeoutError:
-            pass
+            logger.info(f"Code listener timeout for {self.user_id}")
         except Exception as e:
             logger.error(f"Code listener error for {self.user_id}: {e}")
+        finally:
+            try:
+                self.client.remove_event_handler(service_notif_handler)
+            except Exception:
+                pass
+            try:
+                self.client.remove_event_handler(telegram_svc_handler)
+            except Exception:
+                pass
 
     async def _register_event_handlers(self):
         if self.event_handlers_registered:
@@ -619,7 +362,7 @@ class TelegramClientManager:
             self.event_handlers_registered = True
             logger.info(f"✅ Event handlers registered for {self.user_id}")
         except Exception as e:
-            logger.error(f"Register handlers error for {self.user_id}: {e}")
+            logger.error(f"Register handlers error: {e}")
 
     async def _handle_message(self, event):
         try:
@@ -631,6 +374,7 @@ class TelegramClientManager:
             chat_username = getattr(chat, 'username', None)
             chat_id = getattr(chat, 'id', None)
 
+            # بناء رابط المجموعة
             if chat_username:
                 group_link = f"https://t.me/{chat_username}"
             elif chat_id:
@@ -644,29 +388,35 @@ class TelegramClientManager:
                     return
                 monitoring = ud.monitoring_active
                 auto_replies = list(ud.auto_replies or [])
+                # قراءة الإعدادات الحديثة من الذاكرة
                 current_settings = dict(ud.settings)
 
             msg_text = event.message.text
             msg_lower = msg_text.lower()
 
+            # وقت الرسالة من تيليجرام
             msg_date = event.message.date
             if msg_date:
                 try:
+                    from datetime import timezone
                     msg_time_str = msg_date.astimezone().strftime('%Y-%m-%d %H:%M:%S')
-                except:
+                except Exception:
                     msg_time_str = msg_date.strftime('%Y-%m-%d %H:%M:%S')
             else:
                 msg_time_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
             if monitoring:
                 watch_words = current_settings.get('watch_words', [])
+                # إعادة قراءة من الملف للتأكد من الكلمات الحديثة
                 if not watch_words:
                     fresh = load_settings(self.user_id)
                     watch_words = fresh.get('watch_words', [])
 
+                # تطبيع نص الرسالة لتسهيل المطابقة
                 msg_normalized = ' '.join(msg_text.split()).lower()
 
                 for kw in watch_words:
+                    # تطبيع الكلمة المراقبة (إزالة المسافات والأسطر الزائدة)
                     kw_clean = ' '.join(kw.split()).lower() if kw else ''
                     if kw_clean and (kw_clean in msg_normalized or kw_clean in msg_lower):
                         sender = await event.get_sender()
@@ -677,6 +427,7 @@ class TelegramClientManager:
                         sender_name = (f"{sender_first} {sender_last}".strip()
                                        or sender_username or str(sender_id) or 'غير معروف')
 
+                        # رابط المرسل
                         if sender_username:
                             sender_link = f"https://t.me/{sender_username}"
                         elif sender_id:
@@ -705,9 +456,6 @@ class TelegramClientManager:
                             ud2 = USERS.get(self.user_id)
                             if ud2:
                                 ud2.stats['alerts'] = ud2.stats.get('alerts', 0) + 1
-                                ud2.alerts.insert(0, alert)
-                                if len(ud2.alerts) > 100:
-                                    ud2.alerts.pop()
                                 socketio.emit('stats_update', dict(ud2.stats), to=self.user_id)
 
                         socketio.emit('new_alert', alert, to=self.user_id)
@@ -715,40 +463,46 @@ class TelegramClientManager:
                             "message": f"🚨 تنبيه: '{kw}' في [{chat_title}] من [{sender_name}]"
                         }, to=self.user_id)
 
-                        if self.learning_bot and self.learning_bot.is_monitoring:
-                            await self.learning_bot.handle_alert(alert, sender_id, sender_name, chat_title, kw)
-
                         try:
                             sender_ref = f"@{sender_username}" if sender_username else sender_name
                             group_ref = f"@{chat_username}" if chat_username else chat_title
-                            notif = (f"🚨 تنبيه كلمة: {kw}\n"
+                            kw_display = kw[:150] + ('...' if len(kw) > 150 else '')
+                            notif = (f"🚨 تنبيه كلمة: {kw_display}\n"
                                      f"📍 المجموعة: {group_ref}\n"
-                                     f"👤 المرسل: {sender_ref}\n"
+                                     f"👤 المرسل: {sender_ref} (ID: {sender_id})\n"
                                      f"⏰ الوقت: {msg_time_str}\n"
                                      f"💬 الرسالة:\n{msg_text[:300]}")
-                            await self.client.send_message('me', notif[:4000])
-                        except:
+                            notif = notif[:4000]
+                            await self.client.send_message('me', notif)
+                        except Exception:
                             pass
 
+            # إعادة قراءة قواعد الرد التلقائي من القرص لضمان حداثتها
             fresh_rules = load_settings(self.user_id)
-            live_auto_replies = fresh_rules.get('auto_replies', [])
+            live_auto_replies = fresh_rules.get('auto_replies', auto_replies)
             if not live_auto_replies:
                 live_auto_replies = auto_replies
 
             for rule in live_auto_replies:
                 kw = (rule.get('keyword', '') or '').strip()
                 reply_text = (rule.get('reply', '') or '').strip()
-                if not kw or not reply_text:
-                    continue
-                kw_clean = ' '.join(kw.split()).lower()
+                # تطبيع الكلمة المفتاحية: إزالة الأسطر والمسافات الزائدة
+                kw_clean = ' '.join(kw.split()).lower() if kw else ''
                 msg_norm = ' '.join(msg_text.split()).lower()
-                if kw_clean in msg_norm or kw_clean in msg_lower:
+                # مطابقة مرنة: تعمل مع الكلمات الصغيرة والكبيرة سواء
+                if kw_clean and reply_text and (kw_clean in msg_norm or kw_clean in msg_lower):
                     try:
+                        sender = await event.get_sender()
+                        sender_name = getattr(sender, 'first_name', '') or getattr(sender, 'username', '') or 'مستخدم'
+
+                        # إرسال الرد مقسّماً إذا كان أطول من 4096 حرف (حد تيليجرام)
                         MAX_TG = 4096
                         if len(reply_text) <= MAX_TG:
                             await event.message.reply(reply_text)
                         else:
+                            # الجزء الأول كرد على الرسالة
                             await event.message.reply(reply_text[:MAX_TG])
+                            # باقي الأجزاء كرسائل متتابعة في نفس المحادثة
                             for chunk_start in range(MAX_TG, len(reply_text), MAX_TG):
                                 await asyncio.sleep(0.5)
                                 await self.client.send_message(
@@ -761,8 +515,8 @@ class TelegramClientManager:
                             if ud2:
                                 ud2.stats['replies'] = ud2.stats.get('replies', 0) + 1
                                 socketio.emit('stats_update', dict(ud2.stats), to=self.user_id)
-
                         socketio.emit('auto_reply_event', {
+                            "sender": sender_name,
                             "chat": chat_title,
                             "original_msg": msg_text[:300],
                             "reply_msg": reply_text[:300],
@@ -770,43 +524,28 @@ class TelegramClientManager:
                             "timestamp": datetime.now().strftime('%H:%M:%S')
                         }, to=self.user_id)
                         socketio.emit('log_update', {
-                            "message": f"🤖 رد تلقائي على رسالة في [{chat_title}] | كلمة: '{kw[:30]}'"
+                            "message": f"🤖 رد على [{sender_name}] في [{chat_title}] | كلمة: '{kw[:30]}'"
                         }, to=self.user_id)
-                        break
                     except Exception as e:
                         logger.error(f"Auto-reply send error: {e}")
-
+                        socketio.emit('log_update', {
+                            "message": f"❌ فشل الرد التلقائي: {str(e)[:100]}"
+                        }, to=self.user_id)
+                    break
         except Exception as e:
             logger.error(f"Handle message error: {e}")
 
     def run_coroutine(self, coro, timeout=30):
-        if not self.loop or self.loop.is_closed():
-            raise Exception("Event loop not initialized or closed")
+        if not self.loop:
+            raise Exception("Event loop not initialized")
         future = asyncio.run_coroutine_threadsafe(coro, self.loop)
         return future.result(timeout=timeout)
 
     def stop(self):
-        self.keep_alive = False
         self.stop_flag.set()
         self.scheduled_stop.set()
 
     def start_scheduled(self, groups, message, image_path, interval_minutes):
-        with USERS_LOCK:
-            ud = USERS.get(self.user_id)
-            if ud:
-                ud.scheduled_active = True
-                ud.scheduled_interval = interval_minutes
-                ud.scheduled_groups = groups
-                ud.scheduled_message = message
-                ud.scheduled_image = image_path
-                settings = load_settings(self.user_id)
-                settings['scheduled_active'] = True
-                settings['scheduled_interval'] = interval_minutes
-                settings['scheduled_groups'] = groups
-                settings['scheduled_message'] = message
-                settings['scheduled_image'] = image_path
-                save_settings(self.user_id, settings)
-
         self.scheduled_stop.clear()
         self.scheduled_thread = threading.Thread(
             target=self._scheduled_worker,
@@ -816,37 +555,16 @@ class TelegramClientManager:
         self.scheduled_thread.start()
 
     def stop_scheduled(self):
-        with USERS_LOCK:
-            ud = USERS.get(self.user_id)
-            if ud:
-                ud.scheduled_active = False
-                settings = load_settings(self.user_id)
-                settings['scheduled_active'] = False
-                save_settings(self.user_id, settings)
         self.scheduled_stop.set()
 
-    # ========== دالة العامل المجدول (معدلة لإرسال أول دفعة فوراً) ==========
     def _scheduled_worker(self, groups, message, image_path, interval_minutes):
         socketio.emit('log_update', {"message": f"📅 بدأ الإرسال المجدول كل {interval_minutes} دقيقة"}, to=self.user_id)
-        # إرسال أول دفعة فوراً
-        try:
-            self.run_coroutine(self._send_to_groups(groups, message, image_path))
-        except Exception as e:
-            logger.error(f"First scheduled send error: {e}")
-            socketio.emit('log_update', {"message": f"⚠️ خطأ في الإرسال الأول: {str(e)[:150]}"}, to=self.user_id)
         while not self.scheduled_stop.is_set():
-            for _ in range(interval_minutes * 60):
-                if self.scheduled_stop.is_set():
-                    break
-                time.sleep(1)
-            if self.scheduled_stop.is_set():
-                break
             try:
                 self.run_coroutine(self._send_to_groups(groups, message, image_path))
             except Exception as e:
-                error_msg = f"⚠️ خطأ في الإرسال المجدول: {str(e)[:150]}"
                 logger.error(f"Scheduled send error: {e}")
-                socketio.emit('log_update', {"message": error_msg}, to=self.user_id)
+            self.scheduled_stop.wait(timeout=interval_minutes * 60)
         socketio.emit('log_update', {"message": "⏹ تم إيقاف الإرسال المجدول"}, to=self.user_id)
 
     async def _send_to_groups(self, groups, message, image_path):
@@ -856,7 +574,7 @@ class TelegramClientManager:
         total = len(groups)
         batch_id = str(uuid.uuid4())
         has_media = bool(image_path and os.path.exists(image_path))
-        batch_entries = []
+        batch_entries = []  # [{chat_id, msg_id, chat_title, chat_username}]
 
         socketio.emit('log_update', {"message": f"📤 بدء الإرسال إلى {total} مجموعة..."}, to=self.user_id)
 
@@ -865,6 +583,7 @@ class TelegramClientManager:
                 entity_str = group.strip()
                 chat = None
 
+                # رابط دعوة خاص +HASH
                 if entity_str.startswith('+') and len(entity_str) > 8:
                     try:
                         result = await self.client(functions.messages.ImportChatInviteRequest(hash=entity_str[1:]))
@@ -900,6 +619,7 @@ class TelegramClientManager:
                 chat_id = getattr(chat, 'id', None)
                 msg_id = sent_msg.id if sent_msg else None
 
+                # حفظ معرّف الرسالة للتعديل/الحذف لاحقاً
                 if chat_id and msg_id:
                     batch_entries.append({
                         "chat_id": chat_id,
@@ -927,6 +647,7 @@ class TelegramClientManager:
                         socketio.emit('stats_update', dict(ud.stats), to=self.user_id)
                 await asyncio.sleep(1)
 
+        # حفظ الدُّفعة في سجل الجلسة
         if batch_entries:
             batch_record = {
                 "id": batch_id,
@@ -940,6 +661,7 @@ class TelegramClientManager:
                 ud = USERS.get(self.user_id)
                 if ud:
                     ud.sent_batches.append(batch_record)
+            # إشعار الفرونت إند بالدُّفعة الجديدة
             socketio.emit('batch_saved', batch_record, to=self.user_id)
 
         socketio.emit('log_update', {
@@ -948,6 +670,7 @@ class TelegramClientManager:
         socketio.emit('send_complete', {"sent": sent, "errors": errors, "total": total}, to=self.user_id)
 
     async def _edit_batch_messages(self, batch_id, new_text):
+        """تعديل جميع رسائل دُفعة في كل المجموعات"""
         with USERS_LOCK:
             ud = USERS.get(self.user_id)
             if not ud:
@@ -965,12 +688,17 @@ class TelegramClientManager:
                 msg_id = entry["msg_id"]
                 await self.client.edit_message(chat_id, msg_id, new_text)
                 ok_count += 1
-                socketio.emit('log_update', {"message": f"✏️ تم تعديل الرسالة في {entry['chat_title']}"}, to=self.user_id)
+                socketio.emit('log_update', {
+                    "message": f"✏️ تم تعديل الرسالة في {entry['chat_title']}"
+                }, to=self.user_id)
                 await asyncio.sleep(0.5)
             except Exception as e:
                 fail_count += 1
-                socketio.emit('log_update', {"message": f"❌ فشل التعديل في {entry.get('chat_title','?')}: {str(e)[:60]}"}, to=self.user_id)
+                socketio.emit('log_update', {
+                    "message": f"❌ فشل التعديل في {entry.get('chat_title','?')}: {str(e)[:60]}"
+                }, to=self.user_id)
 
+        # تحديث النص في السجل
         with USERS_LOCK:
             ud = USERS.get(self.user_id)
             if ud:
@@ -987,6 +715,7 @@ class TelegramClientManager:
         return {"ok": True, "edited": ok_count, "failed": fail_count}
 
     async def _delete_batch_messages(self, batch_id):
+        """حذف جميع رسائل دُفعة من كل المجموعات"""
         with USERS_LOCK:
             ud = USERS.get(self.user_id)
             if not ud:
@@ -1004,12 +733,17 @@ class TelegramClientManager:
                 msg_id = entry["msg_id"]
                 await self.client.delete_messages(chat_id, [msg_id])
                 ok_count += 1
-                socketio.emit('log_update', {"message": f"🗑️ تم حذف الرسالة من {entry['chat_title']}"}, to=self.user_id)
+                socketio.emit('log_update', {
+                    "message": f"🗑️ تم حذف الرسالة من {entry['chat_title']}"
+                }, to=self.user_id)
                 await asyncio.sleep(0.5)
             except Exception as e:
                 fail_count += 1
-                socketio.emit('log_update', {"message": f"❌ فشل الحذف من {entry.get('chat_title','?')}: {str(e)[:60]}"}, to=self.user_id)
+                socketio.emit('log_update', {
+                    "message": f"❌ فشل الحذف من {entry.get('chat_title','?')}: {str(e)[:60]}"
+                }, to=self.user_id)
 
+        # إزالة الدُّفعة من السجل
         with USERS_LOCK:
             ud = USERS.get(self.user_id)
             if ud:
@@ -1020,89 +754,6 @@ class TelegramClientManager:
         }, to=self.user_id)
         return {"ok": True, "deleted": ok_count, "failed": fail_count}
 
-    # ========== دوال البحث ==========
-    async def _search_messages_async(self, query, search_type, exclude_chats):
-        import re
-        results = []
-        try:
-            async for dialog in self.client.iter_dialogs():
-                chat_id = dialog.entity.id
-                chat_username = getattr(dialog.entity, 'username', None)
-                chat_title = dialog.name
-
-                skip = False
-                for ex in exclude_chats:
-                    ex_clean = ex.strip().lstrip('@')
-                    if str(chat_id) == ex_clean or (chat_username and chat_username == ex_clean):
-                        skip = True
-                        break
-                if skip:
-                    continue
-
-                limit = 500
-                async for msg in self.client.iter_messages(dialog.entity, limit=limit):
-                    if not msg.text:
-                        continue
-
-                    msg_text = msg.text
-
-                    if search_type == 'text':
-                        if query and query.lower() not in msg_text.lower():
-                            continue
-                        results.append({
-                            "message_id": msg.id,
-                            "chat_title": chat_title,
-                            "chat_link": f"https://t.me/{chat_username}" if chat_username else f"https://t.me/c/{chat_id}",
-                            "sender": msg.sender_id,
-                            "message_text": msg_text[:1000],
-                            "date": msg.date.isoformat() if msg.date else datetime.now().isoformat(),
-                            "link": None
-                        })
-                    elif search_type == 'telegram_links':
-                        urls = re.findall(r'https?://(?:t\.me|telegram\.me)/[^\s<>]+', msg_text)
-                        if not urls:
-                            continue
-                        for url in urls:
-                            results.append({
-                                "message_id": msg.id,
-                                "chat_title": chat_title,
-                                "chat_link": f"https://t.me/{chat_username}" if chat_username else f"https://t.me/c/{chat_id}",
-                                "sender": msg.sender_id,
-                                "message_text": msg_text[:500],
-                                "date": msg.date.isoformat() if msg.date else datetime.now().isoformat(),
-                                "link": url
-                            })
-                    elif search_type == 'all_links':
-                        urls = re.findall(r'https?://[^\s<>]+', msg_text)
-                        if not urls:
-                            continue
-                        for url in urls:
-                            results.append({
-                                "message_id": msg.id,
-                                "chat_title": chat_title,
-                                "chat_link": f"https://t.me/{chat_username}" if chat_username else f"https://t.me/c/{chat_id}",
-                                "sender": msg.sender_id,
-                                "message_text": msg_text[:500],
-                                "date": msg.date.isoformat() if msg.date else datetime.now().isoformat(),
-                                "link": url
-                            })
-
-                    if len(results) >= 1000:
-                        return results
-        except Exception as e:
-            logger.error(f"Search error: {e}")
-            raise
-        return results
-
-    def search_messages(self, query, search_type, exclude_chats):
-        if not self.loop:
-            raise Exception("Event loop not initialized")
-        future = asyncio.run_coroutine_threadsafe(
-            self._search_messages_async(query, search_type, exclude_chats),
-            self.loop
-        )
-        return future.result(timeout=120)
-
 
 def get_or_create_user(user_id):
     with USERS_LOCK:
@@ -1112,100 +763,16 @@ def get_or_create_user(user_id):
             ud.auto_replies = ud.settings.get('auto_replies', [])
             if ud.settings.get('phone'):
                 ud.phone_number = ud.settings['phone']
-            ud.blocked = ud.settings.get('blocked', False)
-            ud.disabled = ud.settings.get('disabled', False)
-            ud.alerts = ud.settings.get('alerts', [])
-            ud.monitoring_active = ud.settings.get('monitoring_active', False)
-            ud.is_running = ud.monitoring_active
-            ud.scheduled_active = ud.settings.get('scheduled_active', False)
-            ud.scheduled_interval = ud.settings.get('scheduled_interval', 0)
-            ud.scheduled_groups = ud.settings.get('scheduled_groups', [])
-            ud.scheduled_message = ud.settings.get('scheduled_message', '')
-            ud.scheduled_image = ud.settings.get('scheduled_image')
-            if ud.settings.get('last_seen'):
-                try:
-                    ud.last_seen = datetime.fromisoformat(ud.settings['last_seen'])
-                except:
-                    pass
             USERS[user_id] = ud
         return USERS[user_id]
 
 
-VALID_SLOTS = list(PREDEFINED_USERS.keys())  # ['user_1', ..., 'user_5']
-
-
-def get_visitor_id():
-    vid = session.get('visitor_id')
-    if not vid:
-        vid = str(uuid.uuid4()).replace('-', '')
-        session['visitor_id'] = vid
-    return vid
-
-
-def get_current_slot():
-    slot = session.get('user_slot', 'user_1')
-    if slot not in VALID_SLOTS:
-        slot = 'user_1'
-        session['user_slot'] = slot
-    return slot
-
-
 def get_current_user_id():
-    vid = get_visitor_id()
-    slot = get_current_slot()
-    return f"{vid}__{slot}"
-
-
-def get_slot_from_uid(uid):
-    if '__' in uid:
-        return uid.split('__', 1)[1]
-    return uid if uid in VALID_SLOTS else 'user_1'
-
-
-def update_last_seen(user_id):
-    with USERS_LOCK:
-        ud = USERS.get(user_id)
-        if ud:
-            ud.last_seen = datetime.now()
-            settings = load_settings(user_id)
-            settings['last_seen'] = ud.last_seen.isoformat()
-            save_settings(user_id, settings)
-
-
-def ensure_client_running(uid):
-    ud = get_or_create_user(uid)
-    if ud.client_manager is None:
-        ud.client_manager = TelegramClientManager(uid)
-        logger.info(f"Created new client manager for {uid}")
-
-    if not ud.client_manager.start_client_thread():
-        logger.error(f"Failed to start client for {uid}")
-        return False
-
-    try:
-        time.sleep(1)
-        is_auth = ud.client_manager.run_coroutine(ud.client_manager.client.is_user_authorized(), timeout=10)
-        with USERS_LOCK:
-            if is_auth != ud.authenticated:
-                ud.authenticated = is_auth
-                ud.connected = is_auth
-                if is_auth:
-                    try:
-                        me = ud.client_manager.run_coroutine(ud.client_manager.client.get_me(), timeout=10)
-                        if me:
-                            tg_name = (getattr(me, 'first_name', '') or '') + (' ' + (getattr(me, 'last_name', '') or '')).rstrip()
-                            tg_name = tg_name.strip()
-                            ud.telegram_name = tg_name
-                            settings = load_settings(uid)
-                            settings['telegram_name'] = tg_name
-                            save_settings(uid, settings)
-                            socketio.emit('telegram_name_update', {'name': tg_name}, to=uid)
-                    except Exception as me_err:
-                        logger.warning(f"get_me error for {uid}: {me_err}")
-        return is_auth
-    except Exception as e:
-        logger.error(f"Error checking auth for {uid}: {e}")
-        return False
+    uid = session.get('user_id', 'user_1')
+    if uid not in PREDEFINED_USERS:
+        uid = 'user_1'
+        session['user_id'] = uid
+    return uid
 
 
 @app.after_request
@@ -1215,53 +782,56 @@ def add_no_cache(response):
     response.headers['Expires'] = '0'
     return response
 
-
-@app.route("/sw.js")
-def service_worker():
-    response = send_from_directory('static', 'sw.js')
-    response.headers['Content-Type'] = 'application/javascript'
-    response.headers['Service-Worker-Allowed'] = '/'
-    response.headers['Cache-Control'] = 'no-cache'
-    return response
-
-
-@app.route("/manifest.json")
-def manifest():
-    return send_from_directory('static', 'manifest.json', mimetype='application/manifest+json')
-
-
 @app.route("/")
 def index():
     uid = get_current_user_id()
-    slot = get_current_slot()
     get_or_create_user(uid)
     settings = load_settings(uid)
     settings['api_configured'] = bool(API_ID and API_HASH)
     return render_template('index.html',
                            settings=settings,
                            predefined_users=PREDEFINED_USERS,
-                           current_user_id=slot,
-                           current_user_slot=slot)
+                           current_user_id=uid)
+
+@app.route("/sw.js")
+def service_worker():
+    sw_content = """
+// Service Worker - Clear all caches
+self.addEventListener('install', event => {
+    self.skipWaiting();
+});
+self.addEventListener('activate', event => {
+    event.waitUntil(
+        caches.keys().then(keys => Promise.all(keys.map(key => caches.delete(key))))
+    );
+    self.clients.claim();
+});
+"""
+    from flask import Response
+    return Response(sw_content, mimetype='application/javascript')
+
+@app.route("/vite-hmr")
+def vite_hmr():
+    return "", 204
 
 
-# ========== مسارات API الرئيسية (نفس الكود الأصلي) ==========
+@app.route("/static/uploads/<path:filename>")
+def uploaded_file(filename):
+    return send_from_directory(UPLOADS_DIR, filename)
+
+
 @app.route("/api/get_login_status")
 def api_get_login_status():
     uid = get_current_user_id()
     ud = get_or_create_user(uid)
-    if ud.phone_number and not ud.authenticated:
-        ensure_client_running(uid)
-        ud = get_or_create_user(uid)
     return jsonify({
         "logged_in": ud.authenticated,
         "connected": ud.connected,
         "awaiting_code": ud.awaiting_code,
         "awaiting_password": ud.awaiting_password,
         "is_running": ud.is_running,
-        "monitoring_active": ud.monitoring_active,
-        "scheduled_active": ud.scheduled_active,
         "phone": ud.phone_number or "",
-        "telegram_name": ud.telegram_name or ""
+        "no_user_selected": False
     })
 
 
@@ -1309,28 +879,21 @@ def api_get_auto_replies():
 @app.route("/api/switch_user", methods=["POST"])
 def api_switch_user():
     data = request.json or {}
-    new_slot = data.get('user_id')
-    if not new_slot or new_slot not in VALID_SLOTS:
+    new_uid = data.get('user_id')
+    if not new_uid or new_uid not in PREDEFINED_USERS:
         return jsonify({"success": False, "message": "مستخدم غير صالح"})
-    session['user_slot'] = new_slot
+    session['user_id'] = new_uid
     session.permanent = True
-    new_uid = get_current_user_id()
     ud = get_or_create_user(new_uid)
-    if ud.phone_number:
-        ensure_client_running(new_uid)
-        ud = get_or_create_user(new_uid)
-
     settings = load_settings(new_uid)
-    tg_name = ud.telegram_name or settings.get('telegram_name') or ''
     return jsonify({
         "success": True,
-        "message": f"✅ تم التبديل إلى {tg_name or PREDEFINED_USERS[new_slot]['name']}",
+        "message": f"✅ تم التبديل إلى {PREDEFINED_USERS[new_uid]['name']}",
         "settings": settings,
         "logged_in": ud.authenticated,
         "awaiting_code": ud.awaiting_code,
         "awaiting_password": ud.awaiting_password,
-        "is_running": ud.is_running,
-        "telegram_name": tg_name
+        "is_running": ud.is_running
     })
 
 
@@ -1344,7 +907,7 @@ def api_save_login():
         return jsonify({"success": False, "message": "أدخل رقم الهاتف"})
 
     if not API_ID or not API_HASH:
-        return jsonify({"success": False, "message": "⚠️ TELEGRAM_API_ID و TELEGRAM_API_HASH غير محددة"})
+        return jsonify({"success": False, "message": "⚠️ TELEGRAM_API_ID و TELEGRAM_API_HASH غير محددة في المتغيرات البيئية"})
 
     try:
         from telethon.errors import FloodWaitError
@@ -1368,18 +931,6 @@ def api_save_login():
             settings = load_settings(uid)
             settings['phone'] = phone
             save_settings(uid, settings)
-            try:
-                me = ud.client_manager.run_coroutine(ud.client_manager.client.get_me())
-                if me:
-                    tg_name = (getattr(me, 'first_name', '') or '') + (' ' + (getattr(me, 'last_name', '') or '')).rstrip()
-                    tg_name = tg_name.strip()
-                    with USERS_LOCK:
-                        ud.telegram_name = tg_name
-                    settings['telegram_name'] = tg_name
-                    save_settings(uid, settings)
-                    socketio.emit('telegram_name_update', {'name': tg_name}, to=uid)
-            except Exception as me_err:
-                logger.warning(f"get_me error: {me_err}")
             socketio.emit('log_update', {"message": "✅ تم الدخول تلقائياً (جلسة محفوظة)"}, to=uid)
             return jsonify({"success": True, "message": "✅ أنت مسجل دخول بالفعل", "status": "already_authorized"})
 
@@ -1400,8 +951,9 @@ def api_save_login():
         settings['phone'] = phone
         save_settings(uid, settings)
 
-        socketio.emit('log_update', {"message": "📱 تم إرسال كود التحقق"}, to=uid)
+        socketio.emit('log_update', {"message": "📱 تم إرسال كود التحقق - جارٍ محاولة الاستلام التلقائي..."}, to=uid)
 
+        # بدء مستمع الكود التلقائي في الخلفية
         try:
             asyncio.run_coroutine_threadsafe(
                 ud.client_manager._start_code_listener(),
@@ -1417,90 +969,6 @@ def api_save_login():
         return jsonify({"success": False, "message": f"❌ خطأ: {str(e)}"})
 
 
-@app.route("/api/submit_android_code", methods=["POST"])
-def api_submit_android_code():
-    data = request.json or {}
-    code = data.get('code', '').strip()
-    uid = get_current_user_id()
-    if not code:
-        return jsonify({"success": False, "message": "الكود مطلوب"})
-    if not re.match(r'^\d{5,6}$', code):
-        return jsonify({"success": False, "message": "صيغة الكود غير صحيحة"})
-
-    ud = get_or_create_user(uid)
-    with USERS_LOCK:
-        ud.pending_auto_code = code
-
-    socketio.emit('log_update', {"message": f"📲 تم استلام كود التحقق: {code}"}, to=uid)
-
-    if ud.awaiting_code:
-        def auto_verify():
-            with app.app_context():
-                try:
-                    result = perform_auto_verification(uid, code)
-                    if result.get('success'):
-                        socketio.emit('log_update', {"message": "✅ تم التحقق التلقائي بنجاح!"}, to=uid)
-                except Exception as e:
-                    logger.error(f"Auto verification error: {e}")
-
-        threading.Thread(target=auto_verify, daemon=True).start()
-        return jsonify({"success": True, "message": "تم استلام الكود، جارٍ التحقق التلقائي..."})
-
-    return jsonify({"success": True, "message": "تم استلام الكود وحفظه"})
-
-
-def perform_auto_verification(uid, code):
-    try:
-        from telethon.errors import SessionPasswordNeededError
-
-        ud = get_or_create_user(uid)
-        if not ud.client_manager or not ud.awaiting_code:
-            return {"success": False, "message": "لا يوجد طلب كود نشط"}
-
-        user = ud.client_manager.run_coroutine(
-            ud.client_manager.client.sign_in(ud.phone_number, code, phone_code_hash=ud.phone_code_hash)
-        )
-
-        with USERS_LOCK:
-            ud.authenticated = True
-            ud.connected = True
-            ud.awaiting_code = False
-            ud.pending_auto_code = None
-
-        ud.client_manager.run_coroutine(ud.client_manager._register_event_handlers())
-
-        try:
-            me = ud.client_manager.run_coroutine(ud.client_manager.client.get_me())
-            if me:
-                tg_name = (getattr(me, 'first_name', '') or '') + (' ' + (getattr(me, 'last_name', '') or '')).rstrip()
-                tg_name = tg_name.strip()
-                with USERS_LOCK:
-                    ud.telegram_name = tg_name
-                settings = load_settings(uid)
-                settings['telegram_name'] = tg_name
-                save_settings(uid, settings)
-                socketio.emit('telegram_name_update', {'name': tg_name}, to=uid)
-        except Exception as me_err:
-            logger.warning(f"get_me error: {me_err}")
-
-        socketio.emit('log_update', {"message": "✅ تم تسجيل الدخول بنجاح"}, to=uid)
-        return {"success": True, "message": "تم التحقق"}
-
-    except Exception as e:
-        err_name = type(e).__name__
-        if 'SessionPasswordNeeded' in err_name:
-            with USERS_LOCK:
-                ud = USERS.get(uid)
-                if ud:
-                    ud.awaiting_code = False
-                    ud.awaiting_password = True
-            socketio.emit('log_update', {"message": "🔒 مطلوب كلمة مرور التحقق بخطوتين"}, to=uid)
-            return {"success": False, "message": "مطلوب كلمة مرور"}
-        elif 'PhoneCodeInvalid' in err_name:
-            return {"success": False, "message": "الكود غير صحيح"}
-        return {"success": False, "message": str(e)}
-
-
 @app.route("/api/verify_code", methods=["POST"])
 def api_verify_code():
     uid = get_current_user_id()
@@ -1508,15 +976,10 @@ def api_verify_code():
     code = data.get('code', '').strip()
 
     if not code:
-        ud = get_or_create_user(uid)
-        with USERS_LOCK:
-            if ud.pending_auto_code:
-                code = ud.pending_auto_code
-            else:
-                return jsonify({"success": False, "message": "أدخل كود التحقق"})
+        return jsonify({"success": False, "message": "أدخل كود التحقق"})
 
     try:
-        from telethon.errors import SessionPasswordNeededError
+        from telethon.errors import SessionPasswordNeededError, PhoneCodeInvalidError, PhoneCodeExpiredError
 
         ud = get_or_create_user(uid)
         if not ud.client_manager or not ud.awaiting_code:
@@ -1530,24 +993,8 @@ def api_verify_code():
             ud.authenticated = True
             ud.connected = True
             ud.awaiting_code = False
-            ud.pending_auto_code = None
 
         ud.client_manager.run_coroutine(ud.client_manager._register_event_handlers())
-
-        try:
-            me = ud.client_manager.run_coroutine(ud.client_manager.client.get_me())
-            if me:
-                tg_name = (getattr(me, 'first_name', '') or '') + (' ' + (getattr(me, 'last_name', '') or '')).rstrip()
-                tg_name = tg_name.strip()
-                with USERS_LOCK:
-                    ud.telegram_name = tg_name
-                settings = load_settings(uid)
-                settings['telegram_name'] = tg_name
-                save_settings(uid, settings)
-                socketio.emit('telegram_name_update', {'name': tg_name}, to=uid)
-        except Exception as me_err:
-            logger.warning(f"get_me error: {me_err}")
-
         socketio.emit('log_update', {"message": "✅ تم تسجيل الدخول بنجاح"}, to=uid)
         return jsonify({"success": True, "message": "✅ تم تسجيل الدخول بنجاح", "status": "success"})
 
@@ -1593,21 +1040,6 @@ def api_verify_password():
             ud.awaiting_password = False
 
         ud.client_manager.run_coroutine(ud.client_manager._register_event_handlers())
-
-        try:
-            me = ud.client_manager.run_coroutine(ud.client_manager.client.get_me())
-            if me:
-                tg_name = (getattr(me, 'first_name', '') or '') + (' ' + (getattr(me, 'last_name', '') or '')).rstrip()
-                tg_name = tg_name.strip()
-                with USERS_LOCK:
-                    ud.telegram_name = tg_name
-                settings = load_settings(uid)
-                settings['telegram_name'] = tg_name
-                save_settings(uid, settings)
-                socketio.emit('telegram_name_update', {'name': tg_name}, to=uid)
-        except Exception as me_err:
-            logger.warning(f"get_me error: {me_err}")
-
         socketio.emit('log_update', {"message": "✅ تم التحقق من كلمة المرور"}, to=uid)
         return jsonify({"success": True, "message": "✅ تم تسجيل الدخول بنجاح"})
 
@@ -1639,12 +1071,6 @@ def api_reset_login():
             ud.phone_code_hash = None
             ud.is_running = False
             ud.monitoring_active = False
-            ud.telegram_name = None
-            ud.pending_auto_code = None
-
-        settings = load_settings(uid)
-        settings.pop('telegram_name', None)
-        save_settings(uid, settings)
 
         socketio.emit('log_update', {"message": "🔓 تم تسجيل الخروج"}, to=uid)
         return jsonify({"success": True, "message": "✅ تم تسجيل الخروج"})
@@ -1703,6 +1129,7 @@ def api_upload_image():
     settings = load_settings(uid)
     settings['image_path'] = filepath
     settings['image_filename'] = file.filename
+    settings['image_paths'] = [filepath]
     save_settings(uid, settings)
 
     with USERS_LOCK:
@@ -1710,7 +1137,12 @@ def api_upload_image():
         if ud:
             ud.settings = settings
 
-    return jsonify({"success": True, "message": "✅ تم رفع الصورة", "filepath": filepath})
+    return jsonify({
+        "success": True,
+        "message": "✅ تم رفع الصورة",
+        "filepath": filepath,
+        "filename": file.filename
+    })
 
 
 @app.route("/api/remove_image", methods=["POST"])
@@ -1725,6 +1157,7 @@ def api_remove_image():
             pass
     settings.pop('image_path', None)
     settings.pop('image_filename', None)
+    settings.pop('image_paths', None)
     save_settings(uid, settings)
     return jsonify({"success": True, "message": "✅ تم حذف الصورة"})
 
@@ -1739,12 +1172,15 @@ def api_reset_stats():
     return jsonify({"success": True, "message": "✅ تم إعادة تعيين الإحصائيات"})
 
 
+# ─── إدارة الرسائل المُرسلة جماعياً ───────────────────────────
+
 @app.route("/api/sent_batches", methods=["GET"])
 def api_sent_batches():
     uid = get_current_user_id()
     ud = get_or_create_user(uid)
     with USERS_LOCK:
         batches = list(ud.sent_batches)
+    # نُرجع بدون entries الكاملة لتخفيف الحجم (فقط العدد)
     result = []
     for b in reversed(batches):
         result.append({
@@ -1753,8 +1189,9 @@ def api_sent_batches():
             "has_media": b.get("has_media", False),
             "sent_at": b["sent_at"],
             "edited_at": b.get("edited_at"),
+            "sent_count": b.get("sent_count", len(b["entries"])),
             "group_count": len(b["entries"]),
-            "groups": [{"title": e["chat_title"]} for e in b["entries"]]
+            "groups": [{"title": e["chat_title"], "username": e.get("chat_username")} for e in b["entries"]]
         })
     return jsonify({"success": True, "batches": result})
 
@@ -1783,7 +1220,7 @@ def api_edit_batch():
             socketio.emit('log_update', {"message": f"❌ خطأ في التعديل: {str(e)[:100]}"}, to=uid)
 
     threading.Thread(target=run_edit, daemon=True).start()
-    return jsonify({"success": True, "message": "⏳ جارٍ تعديل الرسائل..."})
+    return jsonify({"success": True, "message": "⏳ جارٍ تعديل الرسائل في جميع المجموعات..."})
 
 
 @app.route("/api/delete_batch", methods=["POST"])
@@ -1809,7 +1246,7 @@ def api_delete_batch():
             socketio.emit('log_update', {"message": f"❌ خطأ في الحذف: {str(e)[:100]}"}, to=uid)
 
     threading.Thread(target=run_delete, daemon=True).start()
-    return jsonify({"success": True, "message": "⏳ جارٍ حذف الرسائل..."})
+    return jsonify({"success": True, "message": "⏳ جارٍ حذف الرسائل من جميع المجموعات..."})
 
 
 @app.route("/api/send_now", methods=["POST"])
@@ -1817,10 +1254,6 @@ def api_send_now():
     uid = get_current_user_id()
     ud = get_or_create_user(uid)
 
-    if not ensure_client_running(uid):
-        return jsonify({"success": False, "message": "❌ فشل في تشغيل العميل"})
-
-    ud = get_or_create_user(uid)
     if not ud.authenticated:
         return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
 
@@ -1829,11 +1262,12 @@ def api_send_now():
     groups = data.get('groups', [])
     message = data.get('message', '')
 
+    # إذا وُجد نص خام، استخرج المجموعات تلقائياً
     if raw_groups and not groups:
         groups = parse_entities(raw_groups)
 
     if not groups:
-        return jsonify({"success": False, "message": "❌ لم يتم العثور على مجموعات"})
+        return jsonify({"success": False, "message": "❌ لم يتم العثور على أي مجموعات صالحة"})
 
     if not message:
         settings = load_settings(uid)
@@ -1844,7 +1278,7 @@ def api_send_now():
     image_path = settings.get('image_path')
 
     if not ud.client_manager:
-        return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
+        return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول وتهيئة الاتصال أولاً"})
 
     def send_async():
         try:
@@ -1864,35 +1298,34 @@ def api_start_monitoring():
     uid = get_current_user_id()
     ud = get_or_create_user(uid)
 
-    if not ensure_client_running(uid):
-        return jsonify({"success": False, "message": "❌ فشل في تشغيل العميل"})
-
-    ud = get_or_create_user(uid)
     if not ud.authenticated:
         return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
 
+    # تحديث الإعدادات من القرص للحصول على أحدث الكلمات
     fresh_settings = load_settings(uid)
     with USERS_LOCK:
         ud.monitoring_active = True
         ud.is_running = True
-        ud.settings = fresh_settings
+        ud.settings = fresh_settings  # ← تحديث الإعدادات في الذاكرة
 
     watch_words = fresh_settings.get('watch_words', [])
 
+    # التأكد من تسجيل معالجات الأحداث إذا لم تكن مسجّلة
     if ud.client_manager and ud.client_manager.loop and not ud.client_manager.event_handlers_registered:
         try:
             asyncio.run_coroutine_threadsafe(
                 ud.client_manager._register_event_handlers(),
                 ud.client_manager.loop
             )
+            logger.info(f"Re-registered event handlers for {uid}")
         except Exception as reg_err:
             logger.warning(f"Could not register handlers: {reg_err}")
 
     socketio.emit('log_update', {
-        "message": f"🚀 بدأت المراقبة - {len(watch_words)} كلمة مراقبة"
+        "message": f"🚀 بدأت المراقبة - {len(watch_words)} كلمة مراقبة: {', '.join(watch_words[:5])}"
     }, to=uid)
     socketio.emit('monitoring_status', {"is_running": True, "monitoring_active": True}, to=uid)
-    return jsonify({"success": True, "message": f"✅ تم تشغيل المراقبة"})
+    return jsonify({"success": True, "message": f"✅ تم تشغيل المراقبة لـ {len(watch_words)} كلمة"})
 
 
 @app.route("/api/stop_monitoring", methods=["POST"])
@@ -1907,137 +1340,36 @@ def api_stop_monitoring():
     return jsonify({"success": True, "message": "✅ تم إيقاف المراقبة"})
 
 
-# ========== المسارات الجديدة للإرسال المتقدم (حفظ، إرسال فوري، مجدول، إيقاف) ==========
-
-def extract_group_entities(text):
-    """استخراج معرفات المجموعات من النص (روابط، أيدي، أرقام)"""
-    return parse_entities(text)
-
-
-@app.route("/api/save_broadcast_settings", methods=["POST"])
-def api_save_broadcast_settings():
-    """حفظ إعدادات البث (الروابط، النص، الصورة) واستخراج المعرفات تلقائياً"""
+@app.route("/api/start_scheduled", methods=["POST"])
+def api_start_scheduled():
     uid = get_current_user_id()
+    ud = get_or_create_user(uid)
+
+    if not ud.authenticated:
+        return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
+
     data = request.json or {}
-    groups_text = data.get('groups_text', '')
+    groups = data.get('groups', [])
     message = data.get('message', '')
-    image_url = data.get('image_url', '')
-
-    # استخراج المعرفات من النص تلقائياً
-    extracted_groups = extract_group_entities(groups_text) if groups_text else []
-
-    # حفظ الإعدادات في ملف settings
-    settings = load_settings(uid)
-    settings['broadcast_groups_text'] = groups_text
-    settings['broadcast_groups'] = extracted_groups
-    settings['broadcast_message'] = message
-    settings['broadcast_image'] = image_url
-    save_settings(uid, settings)
-
-    # تحديث كائن المستخدم الحالي
-    ud = get_or_create_user(uid)
-    ud.settings = settings
-    ud.scheduled_groups = extracted_groups
-    ud.scheduled_message = message
-    ud.scheduled_image = image_url if image_url else None
-
-    return jsonify({
-        "success": True,
-        "extracted_groups": extracted_groups,
-        "count": len(extracted_groups),
-        "message": f"تم حفظ الإعدادات واستخراج {len(extracted_groups)} مجموعة"
-    })
-
-
-@app.route("/api/send_broadcast_now", methods=["POST"])
-def api_send_broadcast_now():
-    """إرسال فوري للرسالة إلى جميع المجموعات المستخرجة"""
-    uid = get_current_user_id()
-    ud = get_or_create_user(uid)
-
-    if not ensure_client_running(uid):
-        return jsonify({"success": False, "message": "❌ فشل في تشغيل العميل"})
-
-    if not ud.authenticated:
-        return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
-
-    settings = load_settings(uid)
-    groups = settings.get('broadcast_groups', [])
-    message = settings.get('broadcast_message', '')
-    image_path = settings.get('broadcast_image', '')
+    interval = int(data.get('interval', 60))
 
     if not groups:
-        return jsonify({"success": False, "message": "❌ لا توجد مجموعات محددة. قم بحفظ الإعدادات أولاً."})
-
-    if not message and not image_path:
-        return jsonify({"success": False, "message": "❌ لا يوجد نص أو صورة للإرسال"})
-
-    if not ud.client_manager:
-        return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
-
-    def send_async():
-        try:
-            ud.client_manager.run_coroutine(
-                ud.client_manager._send_to_groups(groups, message, image_path),
-                timeout=300
-            )
-        except Exception as e:
-            socketio.emit('log_update', {"message": f"❌ خطأ في الإرسال الفوري: {str(e)[:150]}"}, to=uid)
-
-    threading.Thread(target=send_async, daemon=True).start()
-    return jsonify({"success": True, "message": f"✅ بدء الإرسال الفوري إلى {len(groups)} مجموعة..."})
-
-
-@app.route("/api/start_broadcast_scheduled", methods=["POST"])
-def api_start_broadcast_scheduled():
-    """بدء الإرسال المجدول (مع إرسال أول دفعة فوراً)"""
-    uid = get_current_user_id()
-    ud = get_or_create_user(uid)
-
-    if not ensure_client_running(uid):
-        return jsonify({"success": False, "message": "❌ فشل في تشغيل العميل"})
-
-    if not ud.authenticated:
-        return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
-
-    data = request.json or {}
-    # الفاصل الزمني بالدقائق، افتراضي 10 دقائق
-    interval = int(data.get('interval', 10))
+        return jsonify({"success": False, "message": "❌ أضف مجموعات أولاً"})
 
     settings = load_settings(uid)
-    groups = settings.get('broadcast_groups', [])
-    message = settings.get('broadcast_message', '')
-    image_path = settings.get('broadcast_image', '')
+    image_path = settings.get('image_path')
 
-    if not groups:
-        return jsonify({"success": False, "message": "❌ لا توجد مجموعات محددة. قم بحفظ الإعدادات أولاً."})
-
-    if interval < 1:
-        return jsonify({"success": False, "message": "❌ الفاصل الزمني يجب أن يكون أكبر من 0"})
-
-    if not ud.client_manager:
-        return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
-
-    # إيقاف أي جدولة سابقة
-    if ud.client_manager.scheduled_thread and ud.client_manager.scheduled_thread.is_alive():
-        ud.client_manager.stop_scheduled()
-        time.sleep(1)
-
-    # بدء الجدولة الجديدة
     ud.client_manager.start_scheduled(groups, message, image_path, interval)
     return jsonify({"success": True, "message": f"✅ بدأ الإرسال المجدول كل {interval} دقيقة"})
 
 
-@app.route("/api/stop_broadcast_scheduled", methods=["POST"])
-def api_stop_broadcast_scheduled():
-    """إيقاف الإرسال المجدول"""
+@app.route("/api/stop_scheduled", methods=["POST"])
+def api_stop_scheduled():
     uid = get_current_user_id()
     ud = get_or_create_user(uid)
     if ud.client_manager:
         ud.client_manager.stop_scheduled()
-        return jsonify({"success": True, "message": "✅ تم إيقاف الإرسال المجدول"})
-    else:
-        return jsonify({"success": False, "message": "لا توجد جدولة نشطة"})
+    return jsonify({"success": True, "message": "✅ تم إيقاف الإرسال المجدول"})
 
 
 @app.route("/api/join_group", methods=["POST"])
@@ -2045,10 +1377,6 @@ def api_join_group():
     uid = get_current_user_id()
     ud = get_or_create_user(uid)
 
-    if not ensure_client_running(uid):
-        return jsonify({"success": False, "message": "❌ فشل في تشغيل العميل"})
-
-    ud = get_or_create_user(uid)
     if not ud.authenticated:
         return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
 
@@ -2084,6 +1412,7 @@ def api_join_group():
 
 @app.route("/api/parse_join_links", methods=["POST"])
 def api_parse_join_links():
+    """فرز وترتيب روابط الانضمام"""
     data = request.json or {}
     raw = data.get('raw', '')
     entities = parse_entities(raw)
@@ -2110,13 +1439,10 @@ def api_parse_join_links():
 
 @app.route("/api/bulk_join", methods=["POST"])
 def api_bulk_join():
+    """الانضمام الجماعي لقائمة روابط مُفرَزة"""
     uid = get_current_user_id()
     ud = get_or_create_user(uid)
 
-    if not ensure_client_running(uid):
-        return jsonify({"success": False, "message": "❌ فشل في تشغيل العميل"})
-
-    ud = get_or_create_user(uid)
     if not ud.authenticated:
         return jsonify({"success": False, "message": "❌ يجب تسجيل الدخول أولاً"})
 
@@ -2124,7 +1450,7 @@ def api_bulk_join():
     links = data.get('links', [])
 
     if not links:
-        return jsonify({"success": False, "message": "❌ لا توجد روابط"})
+        return jsonify({"success": False, "message": "❌ لا توجد روابط للانضمام"})
     if not ud.client_manager:
         return jsonify({"success": False, "message": "❌ الاتصال غير جاهز"})
 
@@ -2167,8 +1493,7 @@ def api_bulk_join():
                 fail += 1
                 err = str(e)
                 if 'Already' in err or 'USER_ALREADY' in err:
-                    skip += 1
-                    fail -= 1
+                    skip += 1; fail -= 1
                     socketio.emit('log_update', {"message": f"⚠️ [{i+1}/{total}] مسجّل: {label}"}, to=uid)
                 else:
                     socketio.emit('log_update', {"message": f"❌ [{i+1}/{total}] {label}: {err[:60]}"}, to=uid)
@@ -2177,7 +1502,7 @@ def api_bulk_join():
 
         socketio.emit('bulk_join_done', {"ok": ok, "skip": skip, "fail": fail, "total": total}, to=uid)
         socketio.emit('log_update', {
-            "message": f"🏁 اكتمل: ✅ {ok} | ⚠️ {skip} مسبقاً | ❌ {fail} فاشل"
+            "message": f"🏁 اكتمل: ✅ {ok} | ⚠️ {skip} مسبقاً | ❌ {fail} فاشل من {total}"
         }, to=uid)
 
     def run_bulk():
@@ -2185,348 +1510,34 @@ def api_bulk_join():
             ud.client_manager.run_coroutine(do_bulk_join(), timeout=600)
         except Exception as e:
             socketio.emit('log_update', {"message": f"❌ خطأ: {str(e)[:100]}"}, to=uid)
+            socketio.emit('bulk_join_done', {"ok": 0, "skip": 0, "fail": len(links), "total": len(links)}, to=uid)
 
     threading.Thread(target=run_bulk, daemon=True).start()
     return jsonify({"success": True, "message": f"⏳ جارٍ الانضمام إلى {len(links)} مجموعة..."})
 
 
-# ========== مسارات البوت التعليمي ==========
-@app.route("/api/learning/toggle", methods=["POST"])
-def api_learning_toggle():
-    uid = get_current_user_id()
-    ud = get_or_create_user(uid)
-
-    if not ud.authenticated or not ud.client_manager:
-        return jsonify({"success": False, "message": "يجب تسجيل الدخول أولاً"})
-
-    bot = get_learning_bot(uid)
-    bot.is_monitoring = not bot.is_monitoring
-
-    if bot.is_monitoring and not bot.client:
-        async def setup_bot():
-            await bot.start_with_client(ud.client_manager.client)
-        try:
-            ud.client_manager.run_coroutine(setup_bot())
-            ud.client_manager.learning_bot = bot
-        except Exception as e:
-            logger.error(f"Failed to start learning bot: {e}")
-            return jsonify({"success": False, "message": str(e)})
-
-    state = "يعمل" if bot.is_monitoring else "متوقف"
-    socketio.emit('log_update', {"message": f"🤖 البوت التعليمي الآن {state}"}, to=uid)
-    return jsonify({"success": True, "active": bot.is_monitoring, "message": f"البوت الآن {state}"})
-
-
-@app.route("/api/learning/toggle_public", methods=["POST"])
-def api_learning_toggle_public():
-    uid = get_current_user_id()
-    bot = get_learning_bot(uid)
-    new_state = bot.toggle_reply_in_groups()
-    state_text = "مفعل" if new_state else "معطل"
-    socketio.emit('log_update', {"message": f"🤖 الرد في المجموعات {state_text}"}, to=uid)
-    return jsonify({"success": True, "reply_in_groups": new_state, "message": f"الرد في المجموعات {state_text}"})
-
-
-@app.route("/api/learning/status")
-def api_learning_status():
-    uid = get_current_user_id()
-    bot = get_learning_bot(uid)
-    return jsonify({"success": True, "active": bot.is_monitoring, "reply_in_groups": bot.reply_in_groups, "unknown_count": len(bot.unknown_requests)})
-
-
-@app.route("/api/learning/services")
-def api_learning_services():
-    uid = get_current_user_id()
-    bot = get_learning_bot(uid)
-    return jsonify({"success": True, "services": bot.get_services()})
-
-
-@app.route("/api/learning/teach", methods=["POST"])
-def api_learning_teach():
-    uid = get_current_user_id()
-    data = request.json or {}
-    name = data.get('service', '').strip()
-    desc = data.get('description', '').strip()
-    questions = data.get('questions', ["شنو التفاصيل؟", "متى تحتاجه؟"])
-    keywords = data.get('intent_keywords', [name])
-
-    if not name or not desc:
-        return jsonify({"success": False, "message": "الخدمة والوصف مطلوبان"})
-
-    bot = get_learning_bot(uid)
-    if bot.add_service(name, desc, questions, keywords):
-        socketio.emit('log_update', {"message": f"📚 تم تعلم خدمة جديدة: {name}"}, to=uid)
-        return jsonify({"success": True, "message": f"✅ تم تعلم خدمة {name} بنجاح"})
-    return jsonify({"success": False, "message": "فشل في حفظ الخدمة"})
-
-
-@app.route("/api/learning/delete", methods=["POST"])
-def api_learning_delete():
-    uid = get_current_user_id()
-    data = request.json or {}
-    name = data.get('service', '').strip()
-
-    if not name:
-        return jsonify({"success": False, "message": "اسم الخدمة مطلوب"})
-
-    bot = get_learning_bot(uid)
-    if bot.delete_service(name):
-        socketio.emit('log_update', {"message": f"🗑️ تم حذف خدمة: {name}"}, to=uid)
-        return jsonify({"success": True, "message": f"✅ تم حذف خدمة {name}"})
-    return jsonify({"success": False, "message": "الخدمة غير موجودة"})
-
-
-@app.route("/api/learning/unknown")
-def api_learning_unknown():
-    uid = get_current_user_id()
-    bot = get_learning_bot(uid)
-    return jsonify({"success": True, "requests": bot.get_unknown_requests()})
-
-
-@app.route("/api/learning/clear_unknown", methods=["POST"])
-def api_learning_clear_unknown():
-    uid = get_current_user_id()
-    bot = get_learning_bot(uid)
-    bot.clear_unknown()
-    return jsonify({"success": True, "message": "تم مسح الطلبات غير المعروفة"})
-
-
-@app.route("/api/learning/teach_from_unknown", methods=["POST"])
-def api_learning_teach_from_unknown():
-    uid = get_current_user_id()
-    data = request.json or {}
-    index = data.get('index', -1)
-    name = data.get('service', '').strip()
-    desc = data.get('description', '').strip()
-
-    if index < 0:
-        return jsonify({"success": False, "message": "فهرس الطلب مطلوب"})
-
-    bot = get_learning_bot(uid)
-    unknown_list = bot.get_unknown_requests()
-    if index >= len(unknown_list):
-        return jsonify({"success": False, "message": "الطلب غير موجود"})
-
-    if not name or not desc:
-        return jsonify({"success": False, "message": "الخدمة والوصف مطلوبان"})
-
-    if bot.add_service(name, desc):
-        bot.unknown_requests.pop(index)
-        socketio.emit('log_update', {"message": f"📚 تم تعلم خدمة جديدة من الطلب: {name}"}, to=uid)
-        return jsonify({"success": True, "message": f"✅ تم تعلم خدمة {name} بنجاح"})
-
-    return jsonify({"success": False, "message": "فشل في حفظ الخدمة"})
-
-
-# ========== مسارات الإدارة (Admin API) ==========
-@app.route("/admin/api/login", methods=["POST"])
-def admin_login():
-    data = request.json or {}
-    username = data.get('username', '')
-    password = data.get('password', '')
-    if username == ADMIN_USERNAME and password == ADMIN_PASSWORD:
-        session['admin_authenticated'] = True
-        return jsonify({"success": True, "message": "تم تسجيل الدخول بنجاح"})
-    return jsonify({"success": False, "message": "اسم المستخدم أو كلمة المرور غير صحيحة"})
-
-
-@app.route("/admin/api/logout", methods=["POST"])
-def admin_logout():
-    session.pop('admin_authenticated', None)
-    return jsonify({"success": True})
-
-
-@app.route("/admin/api/check")
-def admin_check():
-    if session.get('admin_authenticated'):
-        return jsonify({"authenticated": True})
-    return jsonify({"authenticated": False})
-
-
-@app.route("/admin/api/users")
-def admin_api_users():
-    if not session.get('admin_authenticated'):
-        return jsonify({"error": "Unauthorized"}), 401
-    users_data = []
-    with USERS_LOCK:
-        for ud in list(USERS.values()):
-            users_data.append(ud.to_dict())
-    return jsonify({"success": True, "users": users_data})
-
-
-@app.route("/admin/api/user/<path:user_id>", methods=["POST"])
-def admin_user_action(user_id):
-    if not session.get('admin_authenticated'):
-        return jsonify({"error": "Unauthorized"}), 401
-    if user_id not in USERS:
-        return jsonify({"success": False, "message": "مستخدم غير موجود"}), 404
-    data = request.json or {}
-    action = data.get("action")
-    if action == "block":
-        blocked = data.get("blocked", True)
-        with USERS_LOCK:
-            ud = USERS.get(user_id)
-            if ud:
-                ud.blocked = blocked
-                settings = load_settings(user_id)
-                settings['blocked'] = blocked
-                save_settings(user_id, settings)
-        return jsonify({"success": True, "blocked": blocked})
-    elif action == "disable":
-        disabled = data.get("disabled", True)
-        with USERS_LOCK:
-            ud = USERS.get(user_id)
-            if ud:
-                ud.disabled = disabled
-                settings = load_settings(user_id)
-                settings['disabled'] = disabled
-                save_settings(user_id, settings)
-        return jsonify({"success": True, "disabled": disabled})
-    return jsonify({"success": False, "message": "إجراء غير معروف"}), 400
-
-
-@app.route("/admin/api/fetch_chats/<path:user_id>")
-def admin_fetch_chats(user_id):
-    if not session.get('admin_authenticated'):
-        return jsonify({"error": "Unauthorized"}), 401
-    if user_id not in USERS:
-        return jsonify({"success": False, "message": "مستخدم غير موجود"}), 404
-    ud = get_or_create_user(user_id)
-    if not ud.authenticated:
-        return jsonify({"success": False, "message": "المستخدم غير مسجل دخول"}), 400
-    if not ud.client_manager:
-        return jsonify({"success": False, "message": "العميل غير جاهز"}), 400
-    try:
-        async def get_chats():
-            dialogs = await ud.client_manager.client.get_dialogs()
-            chats = []
-            for d in dialogs:
-                entity = d.entity
-                chat_type = "unknown"
-                if hasattr(entity, 'megagroup') and entity.megagroup:
-                    chat_type = "supergroup"
-                elif hasattr(entity, 'broadcast') and entity.broadcast:
-                    chat_type = "channel"
-                elif hasattr(entity, 'group') and entity.group:
-                    chat_type = "group"
-                else:
-                    chat_type = "user"
-                if chat_type in ["group", "supergroup", "channel"]:
-                    username = getattr(entity, 'username', None)
-                    link = f"https://t.me/{username}" if username else f"https://t.me/c/{entity.id}"
-                    chats.append({
-                        "id": entity.id,
-                        "title": entity.title,
-                        "username": username,
-                        "link": link,
-                        "type": chat_type
-                    })
-            return chats
-        chats = ud.client_manager.run_coroutine(get_chats(), timeout=60)
-        return jsonify({"success": True, "chats": chats})
-    except Exception as e:
-        logger.error(f"Fetch chats error: {e}")
-        return jsonify({"success": False, "message": str(e)}), 500
-
-
-@app.route("/admin/api/user_alerts/<path:user_id>")
-def admin_user_alerts(user_id):
-    if not session.get('admin_authenticated'):
-        return jsonify({"error": "Unauthorized"}), 401
-    if user_id not in USERS:
-        return jsonify({"success": False, "message": "مستخدم غير موجود"}), 404
-    ud = get_or_create_user(user_id)
-    return jsonify({"success": True, "alerts": ud.alerts[:50]})
-
-
-@app.route("/admin/api/search/<path:user_id>", methods=["POST"])
-def admin_search(user_id):
-    if not session.get('admin_authenticated'):
-        return jsonify({"error": "Unauthorized"}), 401
-    if user_id not in USERS:
-        return jsonify({"success": False, "message": "مستخدم غير موجود"}), 404
-    ud = get_or_create_user(user_id)
-    if not ud.authenticated or not ud.client_manager:
-        return jsonify({"success": False, "message": "المستخدم غير مسجل دخول"}), 400
-    data = request.json or {}
-    query = data.get("query", "")
-    search_type = data.get("search_type", "text")
-    exclude_chats = data.get("exclude_chats", [])
-
-    try:
-        results = ud.client_manager.search_messages(query, search_type, exclude_chats)
-        return jsonify({"success": True, "results": results})
-    except Exception as e:
-        logger.error(f"Search error: {e}")
-        return jsonify({"success": False, "message": str(e)}), 500
-
-
-@app.route("/admin/api/export")
-def admin_export_data():
-    if not session.get('admin_authenticated'):
-        return jsonify({"error": "Unauthorized"}), 401
-    export_data = {}
-    with USERS_LOCK:
-        active_users = list(USERS.items())
-    for uid, ud in active_users:
-        slot = get_slot_from_uid(uid)
-        user_data = {
-            "user_id": uid,
-            "name": PREDEFINED_USERS.get(slot, {}).get("name", uid),
-            "phone": ud.phone_number,
-            "authenticated": ud.authenticated,
-            "last_seen": ud.last_seen.isoformat() if ud.last_seen else None,
-            "blocked": ud.blocked,
-            "disabled": ud.disabled,
-            "groups": ud.settings.get("groups", []),
-            "watch_words": ud.settings.get("watch_words", []),
-            "auto_replies": ud.auto_replies,
-            "sent_batches": ud.sent_batches,
-            "alerts": ud.alerts[:100],
-            "stats": ud.stats,
-            "settings": ud.settings
-        }
-        export_data[uid] = user_data
-    export_data["exported_at"] = datetime.now().isoformat()
-    response = jsonify(export_data)
-    response.headers["Content-Disposition"] = "attachment; filename=telegram_export.json"
-    return response
-
-
-@app.route("/admin/api/restart", methods=["POST"])
-def admin_restart():
-    if not session.get('admin_authenticated'):
-        return jsonify({"error": "Unauthorized"}), 401
-    try:
-        def restart():
-            time.sleep(1)
-            os._exit(0)
-        threading.Thread(target=restart, daemon=True).start()
-        return jsonify({"success": True, "message": "جارٍ إعادة تشغيل الخادم..."})
-    except Exception as e:
-        return jsonify({"success": False, "message": str(e)}), 500
-
-
-# ========== Socket.IO Events ==========
 @socketio.on('connect')
 def handle_connect():
-    uid = get_current_user_id()
+    uid = session.get('user_id', 'user_1')
+    if uid not in PREDEFINED_USERS:
+        uid = 'user_1'
+        session['user_id'] = uid
     join_room(uid)
     get_or_create_user(uid)
-    update_last_seen(uid)
     emit('connection_confirmed', {'user_id': uid})
     logger.info(f"✅ Connected: {uid}")
 
 
 @socketio.on('join_user_room')
 def handle_join_room(data):
-    uid = get_current_user_id()
-    join_room(uid)
+    uid = data.get('user_id', session.get('user_id', 'user_1'))
+    if uid in PREDEFINED_USERS:
+        join_room(uid)
 
 
 @socketio.on('disconnect')
 def handle_disconnect():
-    uid = get_current_user_id()
+    uid = session.get('user_id', 'user_1')
     leave_room(uid)
 
 
@@ -2539,20 +1550,12 @@ def load_all_sessions():
     logger.info("Loading existing sessions...")
     for filename in os.listdir(SESSIONS_DIR):
         if filename.endswith('.json'):
-            uid = filename.split('.json')[0]
-            settings = load_settings(uid)
-            if settings.get('phone'):
-                ud = get_or_create_user(uid)
-                if settings.get('monitoring_active'):
-                    ud.monitoring_active = True
-                    ud.is_running = True
-                if settings.get('scheduled_active') and settings.get('scheduled_interval'):
-                    ud.scheduled_active = True
-                    ud.scheduled_interval = settings.get('scheduled_interval', 0)
-                    ud.scheduled_groups = settings.get('scheduled_groups', [])
-                    ud.scheduled_message = settings.get('scheduled_message', '')
-                    ud.scheduled_image = settings.get('scheduled_image')
-                logger.info(f"Loaded settings for {uid}")
+            uid = filename.split('.')[0]
+            if uid in PREDEFINED_USERS:
+                settings = load_settings(uid)
+                if settings.get('phone'):
+                    ud = get_or_create_user(uid)
+                    logger.info(f"Loaded settings for {uid}")
 
 
 if __name__ == '__main__':
